@@ -1,7 +1,8 @@
 /* ---------- Import characters from Hollowmere Nights (penchant-lantern) ----------
-   Reads the game's data files straight from its GitHub Pages site (or from a file you pick):
-     data/guests.json      visiting crossover ladies, grouped into packs
-     data/characters.json  the game's own named ladies (optional)
+   Reads the game's data files straight from its Cloudflare Pages site (or from a file you pick):
+     data/guests/          visiting crossover ladies, grouped into packs (index.json lists the part files)
+     data/characters/      the game's own named ladies (optional, same layout)
+     (older builds had single data/guests.json / data/characters.json files; those still load)
      data/races.json, data/body.json  only used to word the appearance text
    Each picked character becomes a dossier. Imported dossiers remember their source ('lantern:<key>'),
    so importing again updates them instead of making duplicates (locked ones get a suggested update). */
@@ -18,6 +19,26 @@ async function fetchJson(url) {
   const res = await fetch(url + '?v=' + Date.now());
   if (!res.ok) throw new Error(`${url.split('/').pop()}: HTTP ${res.status}`);
   return res.json();
+}
+
+/* Merge split data parts the way the game's loader does: objects by key, arrays concatenated. */
+function deepMerge(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) return a.concat(b);
+  if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    const o = Object.assign({}, a);
+    for (const k of Object.keys(b)) o[k] = k in o ? deepMerge(o[k], b[k]) : b[k];
+    return o;
+  }
+  return b === undefined ? a : b;
+}
+
+/* A split data set: data/<name>/index.json lists the parts. Falls back to a single data/<name>.json. */
+async function fetchSet(base, name) {
+  let parts = null;
+  try { parts = await fetchJson(base + 'data/' + name + '/index.json'); } catch (e) { parts = null; }
+  if (!Array.isArray(parts)) return fetchJson(base + 'data/' + name + '.json');
+  const all = await Promise.all(parts.map(p => fetchJson(base + 'data/' + name + '/' + p + '.json')));
+  return all.reduce(deepMerge, {});
 }
 
 const realKeys = o => Object.keys(o || {}).filter(k => k[0] !== '_');
@@ -45,8 +66,8 @@ async function loadLantern() {
   setStatus('Loading Hollowmere Nights characters…');
   const wantResidents = !!state.cfg.lanternResidents;
   const [guests, residents, races, body] = await Promise.all([
-    fetchJson(base + 'data/guests.json'),
-    wantResidents ? fetchJson(base + 'data/characters.json').catch(() => null) : null,
+    fetchSet(base, 'guests'),
+    wantResidents ? fetchSet(base, 'characters').catch(() => null) : null,
     fetchJson(base + 'data/races.json').catch(() => null),
     fetchJson(base + 'data/body.json').catch(() => null)
   ]);
@@ -55,13 +76,18 @@ async function loadLantern() {
   renderLantern();
 }
 
-/* A guests.json or characters.json picked from disk. */
-async function loadLanternFile(file) {
-  const data = JSON.parse(await file.text());
-  const chars = data.packs ? lanternFlatten(data, null) : lanternFlatten(null, data);
-  if (!Object.keys(chars).length) throw new Error('No characters found. Pick data/guests.json or data/characters.json.');
+/* Guest pack / character files picked from disk (parts of data/guests/ or data/characters/, or the old single files). */
+async function loadLanternFiles(files) {
+  const chars = {}, names = [];
+  for (const file of files) {
+    const data = JSON.parse(await file.text());
+    if (Array.isArray(data)) continue; /* an index.json lists parts; nothing to import from it */
+    Object.assign(chars, data.packs ? lanternFlatten(data, null) : lanternFlatten(null, data));
+    names.push(file.name);
+  }
+  if (!Object.keys(chars).length) throw new Error('No characters found. Pick pack files from data/guests/ or files from data/characters/.');
   lanternData = Object.assign(lanternData || { races: null, body: null }, { chars: Object.assign({}, (lanternData || {}).chars, chars) });
-  setStatus(`Loaded ${Object.keys(chars).length} characters from ${file.name}.`);
+  setStatus(`Loaded ${Object.keys(chars).length} characters from ${names.join(', ')}.`);
   renderLantern();
 }
 
@@ -92,6 +118,7 @@ function lanternAppearance(c) {
     d.eyes && `${d.eyes} eyes`,
     d.skin && `${d.skin} skin`,
     d.features,
+    d.accessories && `wears ${d.accessories}`,
     outfit && `usually wears ${outfit.prompt}`
   ].filter(Boolean).join(', ');
 }
@@ -128,7 +155,9 @@ function lanternColor(word) {
 }
 
 function lanternToNpc(key, c) {
-  const first = String(c.name || key).split(/\s+/)[0];
+  /* the game's own short name if set; no first-word alias when the name isn't a name without its number (Android 18) */
+  const words = String(c.name || key).split(/\s+/);
+  const first = c.short || (/^\d/.test(words[1] || '') ? '' : words[0]);
   return {
     name: c.name || cap(key),
     aliases: first && first !== c.name ? [first] : [],

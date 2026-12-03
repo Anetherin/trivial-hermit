@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const LANTERN = '/home/claude/anetherin/penchant-lantern/data';
+const LANTERN = path.resolve(process.env.LANTERN || path.join(root, '..', 'penchant-lantern', 'data')); /* a penchant-lantern checkout's data folder */
 const require = createRequire('/opt/npm-tools/node_modules/');
 const { chromium } = require('playwright');
 
@@ -36,10 +36,10 @@ const browser = await chromium.launch({ headless: true });
 const ctx = await browser.newContext();
 await ctx.addInitScript(() => { try { if (!localStorage.getItem('tl_key')) localStorage.setItem('tl_key', 'fake'); } catch (e) {} });
 await ctx.route('https://generativelanguage.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: REPLY }] } }] }) }));
-await ctx.route(/^https:\/\/anetherin\.github\.io\/penchant-lantern\/data\/([\w-]+)\.json/, r => {
-  const name = r.request().url().match(/data\/([\w-]+)\.json/)[1];
+await ctx.route(/^https:\/\/penchant-lantern\.pages\.dev\/data\/([\w\/-]+)\.json/, r => {
+  const name = r.request().url().match(/data\/([\w\/-]+)\.json/)[1];
   const f = path.join(LANTERN, name + '.json');
-  if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' });
+  if (!f.startsWith(LANTERN) || !fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' });
   r.fulfill({ status: 200, contentType: 'application/json', body: fs.readFileSync(f) });
 });
 

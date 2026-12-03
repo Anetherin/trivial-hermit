@@ -24,7 +24,7 @@ const defaults = () => ({
   systemTemplate: DEFAULT_TEMPLATE,
   messages: [], summary: '', summarizedUpTo: 0,
   npcs: [], lastScene: '',
-  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, autoImage: false, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/anetherin.github.io/penchant-lantern/', lanternResidents: false }
+  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, autoImage: false, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false }
 });
 
 function validColor(c) {
@@ -59,6 +59,8 @@ function migrate(raw) {
   }
   s.narrator = Object.assign(defaults().narrator, s.narrator);
   s.cfg = Object.assign(defaults().cfg, s.cfg);
+  /* penchant-lantern moved from GitHub Pages to Cloudflare Pages */
+  if (/anetherin\.github\.io\/penchant-lantern/i.test(String(s.cfg.lanternUrl || ''))) s.cfg.lanternUrl = defaults().cfg.lanternUrl;
   s.npcs = (s.npcs || []).map(n => {
     const o = Object.assign(blankNpc(n.name || 'Unnamed'), { aliases: n.aliases || [], color: validColor(n.color), pinned: !!n.pinned, locked: !!n.locked, pending: n.pending || null });
     if (n.source) o.source = n.source; /* e.g. 'lantern:hinata' for characters imported from Hollowmere Nights */

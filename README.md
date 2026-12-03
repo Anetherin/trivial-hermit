@@ -27,8 +27,8 @@ No Pages? `node tools/build.mjs` makes `dist/tavern-lite.html`, which you can pa
 | `js/main.js` | buttons and startup |
 
 ## Importing Hollowmere Nights guests
-Setup → Characters → *Import from Hollowmere Nights* → **Load**. It reads `data/guests.json` from
-`https://anetherin.github.io/penchant-lantern/` (or a guests.json / characters.json file you pick), lists the
+Setup → Characters → *Import from Hollowmere Nights* → **Load**. It reads the guest packs (`data/guests/`) from
+`https://penchant-lantern.pages.dev/` (or pack / character files you pick), lists the
 ladies by pack, and turns the ones you tick into dossiers: appearance from her design, body and signature outfit,
 personality from personality/traits/unique trait, history from backstory and bonds. Importing her again refreshes
 the dossier (a locked one gets a suggested update instead).

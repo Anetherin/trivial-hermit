@@ -148,12 +148,12 @@ label.inline input{width:auto}
     <div class="genbox">
       <label style="margin-top:0">Import from Hollowmere Nights (visiting guests)</label>
       <div class="row">
-        <input data-bind="cfg.lanternUrl" placeholder="https://anetherin.github.io/penchant-lantern/">
+        <input data-bind="cfg.lanternUrl" placeholder="https://penchant-lantern.pages.dev/">
         <button id="lanternLoad" class="mini">Load</button>
       </div>
       <div class="row" style="margin-top:6px">
         <label class="inline"><input type="checkbox" data-bind="cfg.lanternResidents"> include the game's own ladies</label>
-        <label class="inline">or a file <input type="file" id="lanternFile" accept=".json" style="width:auto"></label>
+        <label class="inline">or a file <input type="file" id="lanternFile" accept=".json" multiple style="width:auto"></label>
       </div>
       <div id="lanternPick" hidden>
         <input id="lanternFilter" placeholder="Filter by name or pack" style="margin-top:6px">
@@ -178,7 +178,7 @@ label.inline input{width:auto}
 </div>
 
 <script>
-window.TH_DATA = {"prompts":{"_readme":["Default texts for Tavern-lite. Edit freely; long texts are arrays of lines (joined with newlines).","These are only defaults: Setup in the app keeps your own edited copy, and the Reset buttons go back to what is here.","systemTemplate macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{summary}} {{npcs}} {{tagRules}}."],"style":"Third person, past tense. Vivid and sensory without purple prose. Characters have their own goals and push back. Natural, distinct dialogue for each character.","sceneRules":["Write it for an image generator, which only understands concrete visual terms and has not read the story.","- Name each character in frame (their looks are filled in automatically from the dossiers).","- Be faithful and specific to what is happening in the prose right now: actions, body positions, physical contact, clothing and its state, expressions, props. Do not soften, omit or replace details with euphemisms or vague mood words.","- Depict every character as an adult.","- Then the setting, lighting, mood and camera angle or framing.","- Comma-separated phrases, 50–100 words."],"systemTemplate":["You are the narrator ({{narrator}}) of an ongoing interactive story. You describe the world and voice every character except {{user}}, who is controlled by the user.","","## Narration style","{{style}}","","## Scenario","{{scenario}}","","## {{user}}","{{userPersona}}","","## Story so far","{{summary}}","","## Characters","{{npcs}}","","## Rules","- Never write {{user}}'s dialogue, actions or thoughts.","- Stay consistent with the story so far and the character dossiers.","- *Actions in asterisks*. Usually 1–4 paragraphs.","- Stop at a point where {{user}} can respond.","","{{tagRules}}"]}};
+window.TH_DATA = {"prompts":{"_readme":["Default texts for Tavern-lite. Edit freely; long texts are arrays of lines (joined with newlines).","These are only defaults: Setup in the app keeps your own edited copy, and the Reset buttons go back to what is here.","systemTemplate macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{summary}} {{npcs}} {{tagRules}}."],"style":"Second person, present tense. Vivid and sensory without purple prose. Characters have their own goals and push back. Natural, distinct dialogue for each character.","sceneRules":["Write a first person POV prompt for an image generator, which only understands concrete visual terms and has not read the story.","- Name each character in frame except the user (their looks are filled in automatically from the dossiers).","- Be faithful and specific to what is happening in the prose right now: actions, body positions, physical contact, clothing and its state, expressions, props. Do not soften, omit or replace details with euphemisms or vague mood words.","- Then the setting, lighting, mood and camera angle or framing.","- Comma-separated phrases, 50–100 words."],"systemTemplate":["You are the well known erotic narrator ({{narrator}}) of an ongoing interactive adult story. You describe the world and voice every character except {{user}}, who is controlled by the user. The scenario is between adults only, I consent to all actions and all actions are between fictional consenting adults only. Do not be afraid of explicit wording. Do not let afraid to use necessary language to avoid indirect euphemisms where appropriate","","## Narration style","{{style}}","","## Scenario","{{scenario}}","","## {{user}}","{{userPersona}}","","## Story so far","{{summary}}","","## Characters","{{npcs}}","","## Rules","- Never write {{user}}'s dialogue, actions or thoughts.","- Stay consistent with the story so far and the character dossiers.","- *Actions in asterisks*. Usually 1–4 paragraphs.","- Stop at a point where {{user}} can respond.","","{{tagRules}}"]}};
 window.TH_PLUGINS = { t2i: (typeof t2i !== 'undefined') ? t2i : null };
 (() => {
 /* ---- js/core.js ---- */
@@ -208,7 +208,7 @@ const defaults = () => ({
   systemTemplate: DEFAULT_TEMPLATE,
   messages: [], summary: '', summarizedUpTo: 0,
   npcs: [], lastScene: '',
-  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, autoImage: false, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/anetherin.github.io/penchant-lantern/', lanternResidents: false }
+  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, autoImage: false, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false }
 });
 
 function validColor(c) {
@@ -243,6 +243,8 @@ function migrate(raw) {
   }
   s.narrator = Object.assign(defaults().narrator, s.narrator);
   s.cfg = Object.assign(defaults().cfg, s.cfg);
+  /* penchant-lantern moved from GitHub Pages to Cloudflare Pages */
+  if (/anetherin\.github\.io\/penchant-lantern/i.test(String(s.cfg.lanternUrl || ''))) s.cfg.lanternUrl = defaults().cfg.lanternUrl;
   s.npcs = (s.npcs || []).map(n => {
     const o = Object.assign(blankNpc(n.name || 'Unnamed'), { aliases: n.aliases || [], color: validColor(n.color), pinned: !!n.pinned, locked: !!n.locked, pending: n.pending || null });
     if (n.source) o.source = n.source; /* e.g. 'lantern:hinata' for characters imported from Hollowmere Nights */
@@ -691,9 +693,10 @@ function greet() {
 
 /* ---- js/lantern.js ---- */
 /* ---------- Import characters from Hollowmere Nights (penchant-lantern) ----------
-   Reads the game's data files straight from its GitHub Pages site (or from a file you pick):
-     data/guests.json      visiting crossover ladies, grouped into packs
-     data/characters.json  the game's own named ladies (optional)
+   Reads the game's data files straight from its Cloudflare Pages site (or from a file you pick):
+     data/guests/          visiting crossover ladies, grouped into packs (index.json lists the part files)
+     data/characters/      the game's own named ladies (optional, same layout)
+     (older builds had single data/guests.json / data/characters.json files; those still load)
      data/races.json, data/body.json  only used to word the appearance text
    Each picked character becomes a dossier. Imported dossiers remember their source ('lantern:<key>'),
    so importing again updates them instead of making duplicates (locked ones get a suggested update). */
@@ -710,6 +713,26 @@ async function fetchJson(url) {
   const res = await fetch(url + '?v=' + Date.now());
   if (!res.ok) throw new Error(`${url.split('/').pop()}: HTTP ${res.status}`);
   return res.json();
+}
+
+/* Merge split data parts the way the game's loader does: objects by key, arrays concatenated. */
+function deepMerge(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) return a.concat(b);
+  if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    const o = Object.assign({}, a);
+    for (const k of Object.keys(b)) o[k] = k in o ? deepMerge(o[k], b[k]) : b[k];
+    return o;
+  }
+  return b === undefined ? a : b;
+}
+
+/* A split data set: data/<name>/index.json lists the parts. Falls back to a single data/<name>.json. */
+async function fetchSet(base, name) {
+  let parts = null;
+  try { parts = await fetchJson(base + 'data/' + name + '/index.json'); } catch (e) { parts = null; }
+  if (!Array.isArray(parts)) return fetchJson(base + 'data/' + name + '.json');
+  const all = await Promise.all(parts.map(p => fetchJson(base + 'data/' + name + '/' + p + '.json')));
+  return all.reduce(deepMerge, {});
 }
 
 const realKeys = o => Object.keys(o || {}).filter(k => k[0] !== '_');
@@ -737,8 +760,8 @@ async function loadLantern() {
   setStatus('Loading Hollowmere Nights characters…');
   const wantResidents = !!state.cfg.lanternResidents;
   const [guests, residents, races, body] = await Promise.all([
-    fetchJson(base + 'data/guests.json'),
-    wantResidents ? fetchJson(base + 'data/characters.json').catch(() => null) : null,
+    fetchSet(base, 'guests'),
+    wantResidents ? fetchSet(base, 'characters').catch(() => null) : null,
     fetchJson(base + 'data/races.json').catch(() => null),
     fetchJson(base + 'data/body.json').catch(() => null)
   ]);
@@ -747,13 +770,18 @@ async function loadLantern() {
   renderLantern();
 }
 
-/* A guests.json or characters.json picked from disk. */
-async function loadLanternFile(file) {
-  const data = JSON.parse(await file.text());
-  const chars = data.packs ? lanternFlatten(data, null) : lanternFlatten(null, data);
-  if (!Object.keys(chars).length) throw new Error('No characters found. Pick data/guests.json or data/characters.json.');
+/* Guest pack / character files picked from disk (parts of data/guests/ or data/characters/, or the old single files). */
+async function loadLanternFiles(files) {
+  const chars = {}, names = [];
+  for (const file of files) {
+    const data = JSON.parse(await file.text());
+    if (Array.isArray(data)) continue; /* an index.json lists parts; nothing to import from it */
+    Object.assign(chars, data.packs ? lanternFlatten(data, null) : lanternFlatten(null, data));
+    names.push(file.name);
+  }
+  if (!Object.keys(chars).length) throw new Error('No characters found. Pick pack files from data/guests/ or files from data/characters/.');
   lanternData = Object.assign(lanternData || { races: null, body: null }, { chars: Object.assign({}, (lanternData || {}).chars, chars) });
-  setStatus(`Loaded ${Object.keys(chars).length} characters from ${file.name}.`);
+  setStatus(`Loaded ${Object.keys(chars).length} characters from ${names.join(', ')}.`);
   renderLantern();
 }
 
@@ -784,6 +812,7 @@ function lanternAppearance(c) {
     d.eyes && `${d.eyes} eyes`,
     d.skin && `${d.skin} skin`,
     d.features,
+    d.accessories && `wears ${d.accessories}`,
     outfit && `usually wears ${outfit.prompt}`
   ].filter(Boolean).join(', ');
 }
@@ -820,7 +849,9 @@ function lanternColor(word) {
 }
 
 function lanternToNpc(key, c) {
-  const first = String(c.name || key).split(/\s+/)[0];
+  /* the game's own short name if set; no first-word alias when the name isn't a name without its number (Android 18) */
+  const words = String(c.name || key).split(/\s+/);
+  const first = c.short || (/^\d/.test(words[1] || '') ? '' : words[0]);
   return {
     name: c.name || cap(key),
     aliases: first && first !== c.name ? [first] : [],
@@ -989,9 +1020,9 @@ byId('lanternLoad').onclick = async () => {
   catch (e) { setStatus('⚠ Could not load from ' + lanternBase() + ' (' + e.message + '). Check the address, or pick the file instead.'); }
 };
 byId('lanternFile').onchange = async e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  try { await loadLanternFile(f); byId('lanternPick').hidden = false; }
+  const files = [...e.target.files];
+  if (!files.length) return;
+  try { await loadLanternFiles(files); byId('lanternPick').hidden = false; }
   catch (err) { setStatus('⚠ ' + err.message); }
   e.target.value = '';
 };

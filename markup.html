@@ -94,12 +94,12 @@
     <div class="genbox">
       <label style="margin-top:0">Import from Hollowmere Nights (visiting guests)</label>
       <div class="row">
-        <input data-bind="cfg.lanternUrl" placeholder="https://anetherin.github.io/penchant-lantern/">
+        <input data-bind="cfg.lanternUrl" placeholder="https://penchant-lantern.pages.dev/">
         <button id="lanternLoad" class="mini">Load</button>
       </div>
       <div class="row" style="margin-top:6px">
         <label class="inline"><input type="checkbox" data-bind="cfg.lanternResidents"> include the game's own ladies</label>
-        <label class="inline">or a file <input type="file" id="lanternFile" accept=".json" style="width:auto"></label>
+        <label class="inline">or a file <input type="file" id="lanternFile" accept=".json" multiple style="width:auto"></label>
       </div>
       <div id="lanternPick" hidden>
         <input id="lanternFilter" placeholder="Filter by name or pack" style="margin-top:6px">

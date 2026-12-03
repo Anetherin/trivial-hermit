@@ -7,7 +7,7 @@
 - Perchance's HTML-panel pre-scanner breaks on `//` in JS: use `/* */` comments and write URLs as `'https:' + '/' + '/...'`.
 - The image plugin arrives as `window.TH_PLUGINS.t2i` (set by `perchance/panel.html`).
 - Storage keys `tl_state` / `tl_key` must not change (existing saves). Save shape changes go in `migrate()` (js/core.js).
-- `js/lantern.js` imports from penchant-lantern's `data/guests.json` (+ optional `characters.json`, `races.json`, `body.json` for wording).
+- `js/lantern.js` imports from penchant-lantern (Cloudflare Pages, `penchant-lantern.pages.dev`): split sets `data/guests/` (+ optional `data/characters/`) read via `index.json` and deep-merged like the game's loader (`fetchSet`, falls back to old single files), plus `races.json`, `body.json` for wording.
   Imported dossiers carry `source: 'lantern:<key>'`.
 - Content the user wants explicit goes in their own prompt templates, not in code.
 - After changes: `node tools/build.mjs && node tools/smoke.mjs`.

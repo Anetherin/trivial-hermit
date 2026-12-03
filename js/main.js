@@ -114,9 +114,9 @@ byId('lanternLoad').onclick = async () => {
   catch (e) { setStatus('⚠ Could not load from ' + lanternBase() + ' (' + e.message + '). Check the address, or pick the file instead.'); }
 };
 byId('lanternFile').onchange = async e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  try { await loadLanternFile(f); byId('lanternPick').hidden = false; }
+  const files = [...e.target.files];
+  if (!files.length) return;
+  try { await loadLanternFiles(files); byId('lanternPick').hidden = false; }
   catch (err) { setStatus('⚠ ' + err.message); }
   e.target.value = '';
 };
