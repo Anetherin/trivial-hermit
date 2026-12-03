@@ -187,27 +187,16 @@ await guard('8 dist', async () => {
   check('8 dist: loads, chat works, tags hidden, no errors', !/Mara at the bar|appearance: tall/.test(log) && errors.length === n0);
 });
 
-await guard('10 helper, scene, vault, recall', async () => {
-  await page.evaluate(() => { state.cfg.sceneBy = 'helper'; state.cfg.sceneEvery = 1; state.helperModel = 'gemini-flash-lite-latest'; state.lastScene = ''; save(); });
+await guard('10 helper, vault, recall', async () => {
   CALLS.length = 0;
   await page.fill('#input', 'Hello again');
   await page.click('#send');
-  await page.waitForFunction(() => /lantern light/.test(state.lastScene || ''), null, { timeout: 10000 });
-  await page.waitForFunction(() => !document.getElementById('send').disabled, null, { timeout: 10000 });
-  const story = CALLS.find(c => !c.system.startsWith('Turn the latest moment')), pic = CALLS.find(c => c.system.startsWith('Turn the latest moment'));
-  check('10 story call uses the main model, no scene rule', !!story && story.model === 'gemini-flash-latest' && !story.system.includes('End every reply with <scene>'), story && story.model);
-  check('10 image prompt written by the helper model', !!pic && pic.model === 'gemini-flash-lite-latest', pic && pic.model);
-
-  await page.evaluate(() => { state.cfg.sceneBy = 'narrator'; state.cfg.sceneEvery = 2; save(); });
+  await page.waitForFunction(() => !document.getElementById('send').disabled && state.messages.length && state.messages[state.messages.length - 1].role === 'model', null, { timeout: 10000 });
+  check('10 one call per reply: the narrator (main model) writes the scene', CALLS.length === 1 && CALLS[0].model === 'gemini-flash-latest' && CALLS[0].system.includes('End every reply with <scene>'), JSON.stringify(CALLS.map(c => c.model)));
+  await page.evaluate(() => { state.lastScene = ''; });
   CALLS.length = 0;
-  await page.evaluate(() => { window.__due = sceneDue(modelCount() + 1); });
-  const due = await page.evaluate(() => window.__due);
-  await page.fill('#input', 'And again');
-  await page.click('#send');
-  await page.waitForFunction(n => document.querySelectorAll('.msg').length > n, await page.$$eval('.msg', x => x.length), { timeout: 10000 });
-  await page.waitForFunction(() => !document.getElementById('send').disabled, null, { timeout: 10000 });
-  const s2 = CALLS[0] ? CALLS[0].system : '';
-  check('10 narrator mode: scene rule only on due turns (every 2nd)', s2.includes('End every reply with <scene>') === due && CALLS.length === 1, `due=${due} calls=${CALLS.length}`);
+  await page.evaluate(() => rewriteScenePrompt());
+  check('10 ✨ rewrite uses the helper model', CALLS.length === 1 && CALLS[0].model === 'gemini-flash-lite-latest' && /lantern light/.test(await page.evaluate(() => state.lastScene)), JSON.stringify(CALLS.map(c => c.model)));
 
   await page.evaluate(() => { state.cfg.keepRecent = 2; save(); });
   CALLS.length = 0;

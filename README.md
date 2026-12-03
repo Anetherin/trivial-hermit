@@ -28,14 +28,12 @@ No Pages? `node tools/build.mjs` makes `dist/tavern-lite.html`, which you can pa
 | `js/main.js` | buttons and startup |
 
 ## Memory and the helper model
-- **Helper model** (Setup → Gemini API, default `gemini-flash-lite-latest`): writes summaries, memory notes and image
-  prompts, so the main model's free quota goes to the story. Blank = everything on the main model; if the helper fails,
+- **Helper model** (Setup → Gemini API, default `gemini-flash-lite-latest`): writes summaries, memory notes and
+  ✨ image prompt rewrites, so the main model's free quota goes to the story. Blank = everything on the main model; if the helper fails,
   the main model takes over.
 - **Memory vault** (Setup → Memory): each compaction rewrites the running summary *and* files a detailed note of the
   messages it folded away. Every reply, notes sharing uncommon words (names, places, items) with the last few messages
   go back into the prompt as `{{recall}}`. Keyword scoring only: no embeddings, no extra calls. Notes are editable.
-- **Image prompts per turn**: written by the helper after the reply (default) or by the narrator inside it, every Nth
-  reply. The narrator's prompt only carries the scene rules on turns where it writes the picture.
 
 ## Importing Hollowmere Nights guests
 Setup → Characters → *Import from Hollowmere Nights* → **Load**. It reads the guest packs (`data/guests/`) from

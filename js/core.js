@@ -18,7 +18,7 @@ const DEFAULT_TEMPLATE = lines(TXT.systemTemplate);
 const defaults = () => ({
   v: 4,
   model: 'gemini-flash-latest',
-  helperModel: 'gemini-flash-lite-latest', /* summaries, memory notes, image prompts; blank = the main model */
+  helperModel: 'gemini-flash-lite-latest', /* summaries, memory notes, image prompt rewrites; blank = the main model */
   userName: 'You', userColor: '#9fd3ff', userDesc: '', userLook: '',
   narrator: { name: 'Narrator', color: '#ff8fa3', style: DEFAULT_STYLE, scenario: '', greeting: '' },
   imageStyle: 'anime illustration, detailed, soft lighting',
@@ -26,7 +26,7 @@ const defaults = () => ({
   messages: [], summary: '', summarizedUpTo: 0, vault: [],
   npcs: [], lastScene: '',
   cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, autoImage: false, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
-    sceneBy: 'helper', sceneEvery: 1, recall: true, recallK: 3, recallMin: 1 }
+    recall: true, recallK: 3, recallMin: 1 }
 });
 
 function validColor(c) {
@@ -75,6 +75,7 @@ function migrate(raw) {
     if (m.role === 'model' && !m.swipes) { m.swipes = [swipeOf(m)]; m.swipeIdx = 0; }
     return m;
   });
+  delete s.cfg.sceneBy; delete s.cfg.sceneEvery; /* briefly had helper-written image prompts */
   s.vault = Array.isArray(s.vault) ? s.vault.filter(v => v && v.text) : [];
   s.v = 4;
   return s;

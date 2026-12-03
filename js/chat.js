@@ -20,8 +20,7 @@ async function reply(asSwipe = false) {
   setStatus(`${state.narrator.name} is writing…`);
   try {
     state.npcs = clone(base);
-    const due = sceneDue(modelCount() + (asSwipe ? 0 : 1)); /* counts every narrator reply, compacted ones included */
-    const raw = await gemini(systemPrompt(history, { scene: due }), asContents(history));
+    const raw = await gemini(systemPrompt(history), asContents(history));
     const { text, updates, scene } = parseReply(raw);
     const sw = { text: text || '(empty reply)', notes: [], scene, updates };
     if (asSwipe) {
@@ -35,17 +34,8 @@ async function reply(asSwipe = false) {
       state.messages.push(m);
       showSwipe(m, 0, true);
     }
+    if (scene && state.cfg.autoImage) drawImages(state.lastScene);
     save(); render(); renderNpcs(); setStatus('');
-    if (!scene && due && state.cfg.sceneBy === 'helper') { /* the helper writes the picture after the reply is on screen */
-      try {
-        setStatus('Writing image prompt…');
-        sw.scene = await scenePromptFor(state.messages);
-        const m = state.messages[state.messages.length - 1];
-        if (m.swipes[m.swipeIdx] === sw) { m.scene = sw.scene; setScene(sw.scene); }
-        save(); render(); setStatus('');
-      } catch (e) { setStatus('Image prompt skipped: ' + e.message); }
-    }
-    if (sw.scene && state.cfg.autoImage) drawImages(state.lastScene);
     if (state.messages.length - state.summarizedUpTo > state.cfg.compactAt) {
       try { await compact(); } catch (e) { setStatus('Compaction skipped: ' + e.message); }
     }

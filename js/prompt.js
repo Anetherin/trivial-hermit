@@ -29,7 +29,7 @@ status: where they are, condition, current attitude toward ${u}
 </npc>`;
 }
 
-function tagRules({ scene = true } = {}) {
+function tagRules() {
   const c = state.cfg, u = state.userName, rules = [];
   if (c.sayTags) {
     const roster = state.npcs.map(n => `${n.name} ${n.color}`).join(', ') || 'none yet';
@@ -38,21 +38,13 @@ function tagRules({ scene = true } = {}) {
   if (c.npcTags) rules.push(`After the prose, whenever a character first appears or something about them meaningfully changes, add one dossier tag per character:
 ${npcFormat()}
 Include only the fields that are new or changed, each written in full (it replaces the old text). Never make tags for ${u}. For a new character, choose a color readable on a dark background and distinct from the known ones; never change an existing character's color.`);
-  if (c.sceneTags && scene && c.sceneBy !== 'helper') rules.push(`End every reply with <scene>an image prompt showing the final moment of your reply</scene>. Rules for the scene prompt:\n${c.sceneRules || DEFAULT_SCENE_RULES}`);
+  if (c.sceneTags) rules.push(`End every reply with <scene>an image prompt showing the final moment of your reply</scene>. Rules for the scene prompt:\n${c.sceneRules || DEFAULT_SCENE_RULES}`);
   if (!rules.length) return '';
   return '## Output tags (required)\n' + rules.map((r, i) => `${i + 1}. ${r}`).join('\n');
 }
 
-/* Image prompts are due every Nth narrator reply (n = the number that reply will have). */
-function sceneDue(n) {
-  const c = state.cfg, every = Math.max(1, Math.round(Number(c.sceneEvery) || 1));
-  return !!c.sceneTags && n % every === 0;
-}
-const modelCount = (msgs = state.messages) => msgs.filter(m => m.role === 'model').length;
-
-/* Built fresh for every reply: only what this turn needs goes in (recalled memories when something matches,
-   scene-prompt rules only when the narrator writes the picture this turn). */
-function systemPrompt(msgs = state.messages, { scene = true } = {}) {
+/* Built fresh for every reply: recalled memories only go in when something matches. */
+function systemPrompt(msgs = state.messages) {
   const npcs = activeNpcs(msgs);
   const recall = recallBlock(msgs);
   const tpl = state.systemTemplate;
@@ -66,7 +58,7 @@ function systemPrompt(msgs = state.messages, { scene = true } = {}) {
     summary: (state.summary || '(nothing yet — the story is just starting)') + (recall && !tpl.includes('{{recall}}') ? '\n\n' + recall : ''),
     recall,
     npcs: npcs.length ? npcs.map(npcBlock).join('\n\n') : '(none in the current scene)',
-    tagRules: tagRules({ scene })
+    tagRules: tagRules()
   };
   macros.char = macros.narrator;
   macros.persona = macros.style;

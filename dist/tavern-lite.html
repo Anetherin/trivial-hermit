@@ -91,7 +91,7 @@ label.inline input{width:auto}
     <label>Model</label>
     <div class="row"><input id="modelField" data-bind="model"><button id="listModels" class="mini">List models</button></div>
     <div id="modelList"></div>
-    <label>Helper model (summaries, memory notes, image prompts; blank = main model)</label>
+    <label>Helper model (summaries, memory notes, ✨ image prompt rewrites; blank = main model)</label>
     <input data-bind="helperModel" placeholder="gemini-flash-lite-latest">
     <div class="hint">A cheaper model for the background jobs keeps the main model's free quota for the story. If it fails, the main model takes over.</div>
 
@@ -121,11 +121,7 @@ label.inline input{width:auto}
     <div class="hint">Instructions the model gets through the tagRules macro. Tags are read out of each reply and stripped from what you see.</div>
     <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.sayTags"> Color-tag dialogue by speaker</label>
     <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.npcTags"> Character dossier updates inside replies</label>
-    <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.sceneTags"> Scene image prompts</label>
-    <div class="row">
-      <div><label>Written by</label><select data-bind="cfg.sceneBy"><option value="helper">Helper model (after the reply)</option><option value="narrator">Narrator (inside the reply)</option></select></div>
-      <div><label>Every Nth reply</label><input type="number" min="1" data-bind="cfg.sceneEvery"></div>
-    </div>
+    <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.sceneTags"> Scene image prompt with every reply</label>
     <label>Scene prompt rules (how Gemini writes image prompts)</label>
     <textarea data-bind="cfg.sceneRules" rows="7" style="font-size:13px"></textarea>
     <button id="resetScene" class="mini" style="margin-top:6px">Reset scene rules</button>
@@ -222,7 +218,7 @@ const DEFAULT_TEMPLATE = lines(TXT.systemTemplate);
 const defaults = () => ({
   v: 4,
   model: 'gemini-flash-latest',
-  helperModel: 'gemini-flash-lite-latest', /* summaries, memory notes, image prompts; blank = the main model */
+  helperModel: 'gemini-flash-lite-latest', /* summaries, memory notes, image prompt rewrites; blank = the main model */
   userName: 'You', userColor: '#9fd3ff', userDesc: '', userLook: '',
   narrator: { name: 'Narrator', color: '#ff8fa3', style: DEFAULT_STYLE, scenario: '', greeting: '' },
   imageStyle: 'anime illustration, detailed, soft lighting',
@@ -230,7 +226,7 @@ const defaults = () => ({
   messages: [], summary: '', summarizedUpTo: 0, vault: [],
   npcs: [], lastScene: '',
   cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, autoImage: false, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
-    sceneBy: 'helper', sceneEvery: 1, recall: true, recallK: 3, recallMin: 1 }
+    recall: true, recallK: 3, recallMin: 1 }
 });
 
 function validColor(c) {
@@ -279,6 +275,7 @@ function migrate(raw) {
     if (m.role === 'model' && !m.swipes) { m.swipes = [swipeOf(m)]; m.swipeIdx = 0; }
     return m;
   });
+  delete s.cfg.sceneBy; delete s.cfg.sceneEvery; /* briefly had helper-written image prompts */
   s.vault = Array.isArray(s.vault) ? s.vault.filter(v => v && v.text) : [];
   s.v = 4;
   return s;
@@ -461,7 +458,7 @@ status: where they are, condition, current attitude toward ${u}
 </npc>`;
 }
 
-function tagRules({ scene = true } = {}) {
+function tagRules() {
   const c = state.cfg, u = state.userName, rules = [];
   if (c.sayTags) {
     const roster = state.npcs.map(n => `${n.name} ${n.color}`).join(', ') || 'none yet';
@@ -470,21 +467,13 @@ function tagRules({ scene = true } = {}) {
   if (c.npcTags) rules.push(`After the prose, whenever a character first appears or something about them meaningfully changes, add one dossier tag per character:
 ${npcFormat()}
 Include only the fields that are new or changed, each written in full (it replaces the old text). Never make tags for ${u}. For a new character, choose a color readable on a dark background and distinct from the known ones; never change an existing character's color.`);
-  if (c.sceneTags && scene && c.sceneBy !== 'helper') rules.push(`End every reply with <scene>an image prompt showing the final moment of your reply</scene>. Rules for the scene prompt:\n${c.sceneRules || DEFAULT_SCENE_RULES}`);
+  if (c.sceneTags) rules.push(`End every reply with <scene>an image prompt showing the final moment of your reply</scene>. Rules for the scene prompt:\n${c.sceneRules || DEFAULT_SCENE_RULES}`);
   if (!rules.length) return '';
   return '## Output tags (required)\n' + rules.map((r, i) => `${i + 1}. ${r}`).join('\n');
 }
 
-/* Image prompts are due every Nth narrator reply (n = the number that reply will have). */
-function sceneDue(n) {
-  const c = state.cfg, every = Math.max(1, Math.round(Number(c.sceneEvery) || 1));
-  return !!c.sceneTags && n % every === 0;
-}
-const modelCount = (msgs = state.messages) => msgs.filter(m => m.role === 'model').length;
-
-/* Built fresh for every reply: only what this turn needs goes in (recalled memories when something matches,
-   scene-prompt rules only when the narrator writes the picture this turn). */
-function systemPrompt(msgs = state.messages, { scene = true } = {}) {
+/* Built fresh for every reply: recalled memories only go in when something matches. */
+function systemPrompt(msgs = state.messages) {
   const npcs = activeNpcs(msgs);
   const recall = recallBlock(msgs);
   const tpl = state.systemTemplate;
@@ -498,7 +487,7 @@ function systemPrompt(msgs = state.messages, { scene = true } = {}) {
     summary: (state.summary || '(nothing yet — the story is just starting)') + (recall && !tpl.includes('{{recall}}') ? '\n\n' + recall : ''),
     recall,
     npcs: npcs.length ? npcs.map(npcBlock).join('\n\n') : '(none in the current scene)',
-    tagRules: tagRules({ scene })
+    tagRules: tagRules()
   };
   macros.char = macros.narrator;
   macros.persona = macros.style;
@@ -593,7 +582,7 @@ function drawImages(p) {
   } catch (e) { setStatus('⚠ Image plugin error: ' + e.message); }
 }
 
-/* An image prompt for the latest moment, written by the helper model. */
+/* An image prompt for the latest moment, written by the helper model (the ✨ Rewrite button). */
 async function scenePromptFor(msgs = state.messages) {
   const present = activeNpcs(msgs).map(n => n.name).concat(state.userName).join(', ');
   const sys = `Turn the latest moment of a story into one image prompt. Characters who may be in frame: ${present}.\n${state.cfg.sceneRules || DEFAULT_SCENE_RULES}\nOutput only the prompt.`;
@@ -637,8 +626,7 @@ async function reply(asSwipe = false) {
   setStatus(`${state.narrator.name} is writing…`);
   try {
     state.npcs = clone(base);
-    const due = sceneDue(modelCount() + (asSwipe ? 0 : 1)); /* counts every narrator reply, compacted ones included */
-    const raw = await gemini(systemPrompt(history, { scene: due }), asContents(history));
+    const raw = await gemini(systemPrompt(history), asContents(history));
     const { text, updates, scene } = parseReply(raw);
     const sw = { text: text || '(empty reply)', notes: [], scene, updates };
     if (asSwipe) {
@@ -652,17 +640,8 @@ async function reply(asSwipe = false) {
       state.messages.push(m);
       showSwipe(m, 0, true);
     }
+    if (scene && state.cfg.autoImage) drawImages(state.lastScene);
     save(); render(); renderNpcs(); setStatus('');
-    if (!scene && due && state.cfg.sceneBy === 'helper') { /* the helper writes the picture after the reply is on screen */
-      try {
-        setStatus('Writing image prompt…');
-        sw.scene = await scenePromptFor(state.messages);
-        const m = state.messages[state.messages.length - 1];
-        if (m.swipes[m.swipeIdx] === sw) { m.scene = sw.scene; setScene(sw.scene); }
-        save(); render(); setStatus('');
-      } catch (e) { setStatus('Image prompt skipped: ' + e.message); }
-    }
-    if (sw.scene && state.cfg.autoImage) drawImages(state.lastScene);
     if (state.messages.length - state.summarizedUpTo > state.cfg.compactAt) {
       try { await compact(); } catch (e) { setStatus('Compaction skipped: ' + e.message); }
     }

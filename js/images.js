@@ -16,7 +16,7 @@ function drawImages(p) {
   } catch (e) { setStatus('⚠ Image plugin error: ' + e.message); }
 }
 
-/* An image prompt for the latest moment, written by the helper model. */
+/* An image prompt for the latest moment, written by the helper model (the ✨ Rewrite button). */
 async function scenePromptFor(msgs = state.messages) {
   const present = activeNpcs(msgs).map(n => n.name).concat(state.userName).join(', ');
   const sys = `Turn the latest moment of a story into one image prompt. Characters who may be in frame: ${present}.\n${state.cfg.sceneRules || DEFAULT_SCENE_RULES}\nOutput only the prompt.`;
