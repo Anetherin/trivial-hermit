@@ -20,7 +20,8 @@ async function reply(asSwipe = false) {
   setStatus(`${state.narrator.name} is writing…`);
   try {
     state.npcs = clone(base);
-    const raw = await gemini(systemPrompt(history), asContents(history));
+    const due = sceneDue(modelCount() + (asSwipe ? 0 : 1)); /* counts every narrator reply, compacted ones included */
+    const raw = await gemini(systemPrompt(history, { scene: due }), asContents(history));
     const { text, updates, scene } = parseReply(raw);
     const sw = { text: text || '(empty reply)', notes: [], scene, updates };
     if (asSwipe) {
@@ -34,8 +35,17 @@ async function reply(asSwipe = false) {
       state.messages.push(m);
       showSwipe(m, 0, true);
     }
-    if (scene && state.cfg.autoImage) drawImages(state.lastScene);
     save(); render(); renderNpcs(); setStatus('');
+    if (!scene && due && state.cfg.sceneBy === 'helper') { /* the helper writes the picture after the reply is on screen */
+      try {
+        setStatus('Writing image prompt…');
+        sw.scene = await scenePromptFor(state.messages);
+        const m = state.messages[state.messages.length - 1];
+        if (m.swipes[m.swipeIdx] === sw) { m.scene = sw.scene; setScene(sw.scene); }
+        save(); render(); setStatus('');
+      } catch (e) { setStatus('Image prompt skipped: ' + e.message); }
+    }
+    if (sw.scene && state.cfg.autoImage) drawImages(state.lastScene);
     if (state.messages.length - state.summarizedUpTo > state.cfg.compactAt) {
       try { await compact(); } catch (e) { setStatus('Compaction skipped: ' + e.message); }
     }
@@ -52,11 +62,18 @@ async function compact(force = false) {
   const end = state.messages.length - state.cfg.keepRecent;
   if (end <= state.summarizedUpTo) { if (force) setStatus('Nothing old enough to compact yet.'); return; }
   setStatus('Compacting memory…');
-  const sys = `You maintain the long-term memory of an interactive story. Rewrite the summary so it includes the new events. Keep: key plot events in order, decisions ${state.userName} made, promises, relationships and how they changed, injuries, items, locations, and unresolved threads. Drop filler. Past tense, under 450 words. Output only the summary.`;
+  const sys = `You maintain the long-term memory of an interactive story. Output exactly two tagged parts and nothing else:
+<note>A detailed record of only the new events: who was there, where, what happened in order, specific details (names, places, items, numbers, outfits, injuries), promises and secrets, and exact wording of anything important said. 120–300 words, past tense. This note is filed away and brought back later when these details come up again, so be concrete rather than general.</note>
+<summary>The whole story so far, rewritten to include the new events. Keep: key plot events in order, decisions ${state.userName} made, promises, relationships and how they changed, injuries, items, locations, and unresolved threads. Drop filler. Past tense, under 450 words.</summary>`;
   const input = `Current summary:\n${state.summary || '(none)'}\n\nNew events to fold in:\n${transcript(state.messages.slice(state.summarizedUpTo, end))}`;
-  state.summary = await gemini(sys, ask(input), { temperature: 0.3 });
+  const out = await helper(sys, ask(input), { temperature: 0.3 });
+  const part = tag => (out.match(new RegExp('<' + tag + '>([\\s\\S]*?)</' + tag + '>', 'i')) || [])[1]?.trim();
+  const note = part('note'), summary = part('summary') || out.replace(/<note>[\s\S]*?<\/note>/i, '').replace(/<\/?summary>/gi, '').trim();
+  if (!summary) throw new Error('The summary came back empty — nothing was changed.');
+  if (note) state.vault.push({ from: state.summarizedUpTo, to: end, text: note });
+  state.summary = summary;
   state.summarizedUpTo = end;
-  save(); render(); setStatus('Memory compacted.');
+  save(); render(); renderVault(); setStatus(note ? 'Memory compacted and filed in the vault.' : 'Memory compacted.');
 }
 
 /* ---------- Character generator ---------- */

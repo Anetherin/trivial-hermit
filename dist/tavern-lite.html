@@ -50,6 +50,8 @@ label.inline input{width:auto}
 #lanternList summary{cursor:pointer;font-size:13px}
 .lanternPack{display:flex;flex-wrap:wrap;gap:4px 14px;padding:6px 0 0 12px}
 .lanternPack small{color:var(--acc)}
+.vault{border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin:8px 0}
+.vault small{color:var(--muted)}
 </style>
 
 <div id="app">
@@ -89,6 +91,9 @@ label.inline input{width:auto}
     <label>Model</label>
     <div class="row"><input id="modelField" data-bind="model"><button id="listModels" class="mini">List models</button></div>
     <div id="modelList"></div>
+    <label>Helper model (summaries, memory notes, image prompts; blank = main model)</label>
+    <input data-bind="helperModel" placeholder="gemini-flash-lite-latest">
+    <div class="hint">A cheaper model for the background jobs keeps the main model's free quota for the story. If it fails, the main model takes over.</div>
 
     <h2>You</h2>
     <label>Name and dialogue color</label>
@@ -116,7 +121,11 @@ label.inline input{width:auto}
     <div class="hint">Instructions the model gets through the tagRules macro. Tags are read out of each reply and stripped from what you see.</div>
     <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.sayTags"> Color-tag dialogue by speaker</label>
     <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.npcTags"> Character dossier updates inside replies</label>
-    <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.sceneTags"> Scene image prompt with every reply</label>
+    <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.sceneTags"> Scene image prompts</label>
+    <div class="row">
+      <div><label>Written by</label><select data-bind="cfg.sceneBy"><option value="helper">Helper model (after the reply)</option><option value="narrator">Narrator (inside the reply)</option></select></div>
+      <div><label>Every Nth reply</label><input type="number" min="1" data-bind="cfg.sceneEvery"></div>
+    </div>
     <label>Scene prompt rules (how Gemini writes image prompts)</label>
     <textarea data-bind="cfg.sceneRules" rows="7" style="font-size:13px"></textarea>
     <button id="resetScene" class="mini" style="margin-top:6px">Reset scene rules</button>
@@ -134,6 +143,17 @@ label.inline input{width:auto}
       <div><label>Keep recent messages verbatim</label><input type="number" data-bind="cfg.keepRecent"></div>
       <div><label>Compact when over</label><input type="number" data-bind="cfg.compactAt"></div>
     </div>
+    <label class="inline" style="margin-top:8px"><input type="checkbox" data-bind="cfg.recall"> Recall from the memory vault</label>
+    <div class="hint">Each compaction also files a detailed note of what it folded away. Notes that share uncommon words (names, places, items) with the last few messages go back into the prompt.</div>
+    <div class="row">
+      <div><label>Notes recalled per reply</label><input type="number" min="0" max="8" data-bind="cfg.recallK"></div>
+      <div><label>Match strictness</label><input type="number" min="0" step="0.5" data-bind="cfg.recallMin"></div>
+    </div>
+    <details style="margin-top:8px"><summary>Memory vault <span id="vaultCount"></span></summary>
+      <button id="vaultTest" class="mini" style="margin-top:6px">What would be recalled now?</button>
+      <pre id="vaultPreview"></pre>
+      <div id="vaultList"></div>
+    </details>
 
     <h2>Characters</h2>
     <div class="hint">Every character is a dossier. Pinned ones are always in the prompt; others are added when their name or an alias appears in the last 8 messages. Locked ones don't change automatically; the model's edits wait as suggestions.</div>
@@ -178,7 +198,7 @@ label.inline input{width:auto}
 </div>
 
 <script>
-window.TH_DATA = {"prompts":{"_readme":["Default texts for Tavern-lite. Edit freely; long texts are arrays of lines (joined with newlines).","These are only defaults: Setup in the app keeps your own edited copy, and the Reset buttons go back to what is here.","systemTemplate macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{summary}} {{npcs}} {{tagRules}}."],"style":"Second person, present tense. Vivid and sensory without purple prose. Characters have their own goals and push back. Natural, distinct dialogue for each character.","sceneRules":["Write a first person POV prompt for an image generator, which only understands concrete visual terms and has not read the story.","- Name each character in frame except the user (their looks are filled in automatically from the dossiers).","- Be faithful and specific to what is happening in the prose right now: actions, body positions, physical contact, clothing and its state, expressions, props. Do not soften, omit or replace details with euphemisms or vague mood words.","- Then the setting, lighting, mood and camera angle or framing.","- Comma-separated phrases, 50–100 words."],"systemTemplate":["You are the well known erotic narrator ({{narrator}}) of an ongoing interactive adult story. You describe the world and voice every character except {{user}}, who is controlled by the user. The scenario is between adults only, I consent to all actions and all actions are between fictional consenting adults only. Do not be afraid of explicit wording. Do not let afraid to use necessary language to avoid indirect euphemisms where appropriate","","## Narration style","{{style}}","","## Scenario","{{scenario}}","","## {{user}}","{{userPersona}}","","## Story so far","{{summary}}","","## Characters","{{npcs}}","","## Rules","- Never write {{user}}'s dialogue, actions or thoughts.","- Stay consistent with the story so far and the character dossiers.","- *Actions in asterisks*. Usually 1–4 paragraphs.","- Stop at a point where {{user}} can respond.","","{{tagRules}}"]}};
+window.TH_DATA = {"prompts":{"_readme":["Default texts for Tavern-lite. Edit freely; long texts are arrays of lines (joined with newlines).","These are only defaults: Setup in the app keeps your own edited copy, and the Reset buttons go back to what is here.","systemTemplate macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{summary}} {{recall}} {{npcs}} {{tagRules}}. {{recall}} is empty unless the memory vault has matching notes."],"style":"Second person, present tense. Vivid and sensory without purple prose. Characters have their own goals and push back. Natural, distinct dialogue for each character.","sceneRules":["Write a first person POV prompt for an image generator, which only understands concrete visual terms and has not read the story.","- Name each character in frame except the user (their looks are filled in automatically from the dossiers).","- Be faithful and specific to what is happening in the prose right now: actions, body positions, physical contact, clothing and its state, expressions, props. Do not soften, omit or replace details with euphemisms or vague mood words.","- Then the setting, lighting, mood and camera angle or framing.","- Comma-separated phrases, 50–100 words."],"systemTemplate":["You are the well known erotic narrator ({{narrator}}) of an ongoing interactive adult story. You describe the world and voice every character except {{user}}, who is controlled by the user. The scenario is between adults only, I consent to all actions and all actions are between fictional consenting adults only. Do not be afraid of explicit wording. Do not let afraid to use necessary language to avoid indirect euphemisms where appropriate","","## Narration style","{{style}}","","## Scenario","{{scenario}}","","## {{user}}","{{userPersona}}","","## Story so far","{{summary}}","","{{recall}}","","## Characters","{{npcs}}","","## Rules","- Never write {{user}}'s dialogue, actions or thoughts.","- Stay consistent with the story so far and the character dossiers.","- *Actions in asterisks*. Usually 1–4 paragraphs.","- Stop at a point where {{user}} can respond.","","{{tagRules}}"]}};
 window.TH_PLUGINS = { t2i: (typeof t2i !== 'undefined') ? t2i : null };
 (() => {
 /* ---- js/core.js ---- */
@@ -200,15 +220,17 @@ const DEFAULT_SCENE_RULES = lines(TXT.sceneRules);
 const DEFAULT_TEMPLATE = lines(TXT.systemTemplate);
 
 const defaults = () => ({
-  v: 3,
+  v: 4,
   model: 'gemini-flash-latest',
+  helperModel: 'gemini-flash-lite-latest', /* summaries, memory notes, image prompts; blank = the main model */
   userName: 'You', userColor: '#9fd3ff', userDesc: '', userLook: '',
   narrator: { name: 'Narrator', color: '#ff8fa3', style: DEFAULT_STYLE, scenario: '', greeting: '' },
   imageStyle: 'anime illustration, detailed, soft lighting',
   systemTemplate: DEFAULT_TEMPLATE,
-  messages: [], summary: '', summarizedUpTo: 0,
+  messages: [], summary: '', summarizedUpTo: 0, vault: [],
   npcs: [], lastScene: '',
-  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, autoImage: false, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false }
+  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, autoImage: false, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
+    sceneBy: 'helper', sceneEvery: 1, recall: true, recallK: 3, recallMin: 1 }
 });
 
 function validColor(c) {
@@ -257,7 +279,8 @@ function migrate(raw) {
     if (m.role === 'model' && !m.swipes) { m.swipes = [swipeOf(m)]; m.swipeIdx = 0; }
     return m;
   });
-  s.v = 3;
+  s.vault = Array.isArray(s.vault) ? s.vault.filter(v => v && v.text) : [];
+  s.v = 4;
   return s;
 }
 
@@ -278,9 +301,9 @@ const ask = text => [{ role: 'user', parts: [{ text }] }];
 
 /* ---- js/gemini.js ---- */
 /* ---------- Gemini ---------- */
-async function gemini(system, contents, { temperature = 0.9 } = {}) {
+async function gemini(system, contents, { temperature = 0.9, model: useModel } = {}) {
   if (!apiKey) throw new Error('Add your Gemini API key in Setup.');
-  let model = state.model.trim();
+  let model = String(useModel || state.model).trim();
   if (model.startsWith('models/')) model = model.slice(7);
   const url = API_BASE + '/' + model + ':generateContent';
   const body = { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature } };
@@ -303,13 +326,26 @@ async function gemini(system, contents, { temperature = 0.9 } = {}) {
       continue;
     }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error?.message || `HTTP ${res.status}`);
+    if (!res.ok) { const err = new Error(data.error?.message || `HTTP ${res.status}`); err.status = res.status; throw err; }
     const cand = data.candidates?.[0];
     const text = (cand?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
     if (!text) throw new Error(`Empty reply (${data.promptFeedback?.blockReason || cand?.finishReason || 'no text'})`);
     return text;
   }
   throw new Error('Still rate limited — wait a minute and try again.');
+}
+
+/* Background jobs (summaries, memory notes, image prompts) go to the cheaper helper model, which also has its own
+   free-tier quota. If the helper model name is wrong or unavailable, fall back to the main model. */
+async function helper(system, contents, opts = {}) {
+  const m = String(state.helperModel || '').trim();
+  if (!m || m === state.model.trim()) return gemini(system, contents, opts);
+  try { return await gemini(system, contents, Object.assign({}, opts, { model: m })); }
+  catch (e) {
+    if (!(e.status === 400 || e.status === 403 || e.status === 404) && !/not found|not supported|rate limited/i.test(e.message)) throw e;
+    setStatus(`Helper model ${m} failed (${e.message.slice(0, 80)}); using the main model.`);
+    return gemini(system, contents, opts);
+  }
 }
 
 function asContents(msgs) {
@@ -326,6 +362,71 @@ function asContents(msgs) {
 const stripSay = t => t.replace(/<\/?say\b[^>]*>/gi, '');
 function transcript(msgs) {
   return msgs.map(m => `${m.role === 'user' ? state.userName : 'Story'}: ${stripSay(m.text)}`).join('\n\n');
+}
+
+/* ---- js/memory.js ---- */
+/* ---------- Long-term memory vault ----------
+   Each compaction also files a detailed note of the messages it folds away (state.vault: {from, to, text}).
+   Every reply, the notes that share the most uncommon words with the last few messages are pulled back into the
+   prompt ({{recall}}), so older moments come back when they matter without keeping everything in context.
+   Matching is plain keyword scoring (TF-IDF style): no embeddings, no extra API calls. */
+
+const STOP = new Set(('the and for are but not you your yours she her hers him his they them their theirs its this that these those ' +
+  'with from into onto over under about after before then than when where what which who whom whose while there here have has had ' +
+  'was were been being will would could should shall may might must can just only also very more most some any all each every ' +
+  'one two our ours out off down upon again once still even back away well like said says say asked asks tell told know knew ' +
+  'think thought look looks looked looking eyes hand hands face voice smile smiles smiled turn turns turned feel feels felt ' +
+  'something nothing anything everything someone anyone little long moment moments way how why yes yeah okay now too own same').split(' '));
+
+function memWords(text) {
+  return (String(text || '').toLowerCase().replace(/<[^>]+>/g, ' ').match(/[a-zÀ-ɏ][a-zÀ-ɏ'-]{2,}/g) || [])
+    .map(w => w.replace(/'s$/, '')).filter(w => !STOP.has(w));
+}
+
+/* The vault notes that best match the recent messages, best first. */
+function recallNotes(msgs, k = state.cfg.recallK) {
+  const vault = state.vault || [];
+  if (!state.cfg.recall || !vault.length || !(k > 0)) return [];
+  const query = new Map(), names = new Set();
+  msgs.slice(-3).forEach((m, i, arr) => {
+    const weight = i === arr.length - 1 ? 2 : 1; /* the latest message counts double */
+    for (const w of memWords(m.text)) query.set(w, Math.max(query.get(w) || 0, weight));
+    for (const w of memWords((String(m.text || '').match(/\b[A-Z][a-z\u00e0-\u024f'-]{2,}/g) || []).join(' '))) names.add(w);
+  });
+  if (!query.size) return [];
+  const docs = vault.map(v => { const tf = new Map(); const ws = memWords(v.text); ws.forEach(w => tf.set(w, (tf.get(w) || 0) + 1)); return { v, tf, len: ws.length }; });
+  const avg = docs.reduce((a, d) => a + d.len, 0) / docs.length || 1;
+  const df = new Map();
+  docs.forEach(d => d.tf.forEach((_, w) => df.set(w, (df.get(w) || 0) + 1)));
+  const N = docs.length;
+  return docs.map(d => {
+    let score = 0, hits = 0, named = false;
+    query.forEach((weight, w) => {
+      const tf = d.tf.get(w);
+      if (!tf) return;
+      const idf = Math.log((N + 1) / df.get(w)); /* rare words count, words in every note count ~0; still works with one note */
+      score += weight * idf * (tf * 2.2) / (tf + 1.2 * (0.25 + 0.75 * d.len / avg));
+      hits++;
+      if (names.has(w)) named = true;
+    });
+    return { v: d.v, score, hits, named };
+  }).filter(r => r.score >= state.cfg.recallMin && (r.hits >= 2 || r.named)) /* a single shared word must be a name or place */
+    .sort((a, b) => b.score - a.score).slice(0, k).map(r => r.v);
+}
+
+function recallBlock(msgs) {
+  const notes = recallNotes(msgs);
+  if (!notes.length) return '';
+  return '## Recalled from earlier\n(Older moments that may matter right now; the story so far still takes priority.)\n' +
+    notes.map(v => `- ${v.text.replace(/\s*\n+\s*/g, ' ')}`).join('\n');
+}
+
+function renderVault() {
+  const box = byId('vaultList');
+  if (!box) return;
+  const vault = state.vault || [];
+  byId('vaultCount').textContent = vault.length ? `(${vault.length})` : '(empty)';
+  box.innerHTML = vault.map((v, i) => `<div class="vault"><div class="row"><small style="flex:1">messages ${v.from + 1}–${v.to}</small><button data-vdel="${i}" class="mini">✕</button></div><textarea data-vi="${i}" rows="4">${escText(v.text)}</textarea></div>`).join('');
 }
 
 /* ---- js/prompt.js ---- */
@@ -360,7 +461,7 @@ status: where they are, condition, current attitude toward ${u}
 </npc>`;
 }
 
-function tagRules() {
+function tagRules({ scene = true } = {}) {
   const c = state.cfg, u = state.userName, rules = [];
   if (c.sayTags) {
     const roster = state.npcs.map(n => `${n.name} ${n.color}`).join(', ') || 'none yet';
@@ -369,13 +470,24 @@ function tagRules() {
   if (c.npcTags) rules.push(`After the prose, whenever a character first appears or something about them meaningfully changes, add one dossier tag per character:
 ${npcFormat()}
 Include only the fields that are new or changed, each written in full (it replaces the old text). Never make tags for ${u}. For a new character, choose a color readable on a dark background and distinct from the known ones; never change an existing character's color.`);
-  if (c.sceneTags) rules.push(`End every reply with <scene>an image prompt showing the final moment of your reply</scene>. Rules for the scene prompt:\n${c.sceneRules || DEFAULT_SCENE_RULES}`);
+  if (c.sceneTags && scene && c.sceneBy !== 'helper') rules.push(`End every reply with <scene>an image prompt showing the final moment of your reply</scene>. Rules for the scene prompt:\n${c.sceneRules || DEFAULT_SCENE_RULES}`);
   if (!rules.length) return '';
   return '## Output tags (required)\n' + rules.map((r, i) => `${i + 1}. ${r}`).join('\n');
 }
 
-function systemPrompt(msgs = state.messages) {
+/* Image prompts are due every Nth narrator reply (n = the number that reply will have). */
+function sceneDue(n) {
+  const c = state.cfg, every = Math.max(1, Math.round(Number(c.sceneEvery) || 1));
+  return !!c.sceneTags && n % every === 0;
+}
+const modelCount = (msgs = state.messages) => msgs.filter(m => m.role === 'model').length;
+
+/* Built fresh for every reply: only what this turn needs goes in (recalled memories when something matches,
+   scene-prompt rules only when the narrator writes the picture this turn). */
+function systemPrompt(msgs = state.messages, { scene = true } = {}) {
   const npcs = activeNpcs(msgs);
+  const recall = recallBlock(msgs);
+  const tpl = state.systemTemplate;
   const persona = [state.userDesc, state.userLook && `Appearance: ${state.userLook}`].filter(Boolean).join('\n');
   const macros = {
     narrator: state.narrator.name,
@@ -383,13 +495,14 @@ function systemPrompt(msgs = state.messages) {
     userPersona: persona || '(not specified)',
     style: state.narrator.style || DEFAULT_STYLE,
     scenario: state.narrator.scenario || '(not specified)',
-    summary: state.summary || '(nothing yet — the story is just starting)',
+    summary: (state.summary || '(nothing yet — the story is just starting)') + (recall && !tpl.includes('{{recall}}') ? '\n\n' + recall : ''),
+    recall,
     npcs: npcs.length ? npcs.map(npcBlock).join('\n\n') : '(none in the current scene)',
-    tagRules: tagRules()
+    tagRules: tagRules({ scene })
   };
   macros.char = macros.narrator;
   macros.persona = macros.style;
-  return state.systemTemplate.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in macros ? macros[k] : m));
+  return tpl.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in macros ? macros[k] : m));
 }
 
 /* ---- js/tags.js ---- */
@@ -480,14 +593,19 @@ function drawImages(p) {
   } catch (e) { setStatus('⚠ Image plugin error: ' + e.message); }
 }
 
+/* An image prompt for the latest moment, written by the helper model. */
+async function scenePromptFor(msgs = state.messages) {
+  const present = activeNpcs(msgs).map(n => n.name).concat(state.userName).join(', ');
+  const sys = `Turn the latest moment of a story into one image prompt. Characters who may be in frame: ${present}.\n${state.cfg.sceneRules || DEFAULT_SCENE_RULES}\nOutput only the prompt.`;
+  const latest = msgs.slice(-4).map(m => stripSay(m.text)).join('\n\n');
+  return (await helper(sys, ask(`Latest moment:\n${latest}`), { temperature: 0.5 })).replace(/^<scene>|<\/scene>$/gi, '').trim();
+}
+
 async function rewriteScenePrompt() {
   busy(true);
   try {
     setStatus('Writing image prompt…');
-    const present = activeNpcs().map(n => n.name).concat(state.userName).join(', ');
-    const sys = `Turn the latest moment of a story into one image prompt. Characters who may be in frame: ${present}.\n${state.cfg.sceneRules || DEFAULT_SCENE_RULES}\nOutput only the prompt.`;
-    const latest = state.messages.slice(-4).map(m => stripSay(m.text)).join('\n\n');
-    setScene(await gemini(sys, ask(`Latest moment:\n${latest}`), { temperature: 0.5 }));
+    setScene(await scenePromptFor());
     save(); setStatus('Prompt ready — edit it or hit Generate.');
   } catch (e) {
     setStatus('⚠ ' + e.message);
@@ -519,7 +637,8 @@ async function reply(asSwipe = false) {
   setStatus(`${state.narrator.name} is writing…`);
   try {
     state.npcs = clone(base);
-    const raw = await gemini(systemPrompt(history), asContents(history));
+    const due = sceneDue(modelCount() + (asSwipe ? 0 : 1)); /* counts every narrator reply, compacted ones included */
+    const raw = await gemini(systemPrompt(history, { scene: due }), asContents(history));
     const { text, updates, scene } = parseReply(raw);
     const sw = { text: text || '(empty reply)', notes: [], scene, updates };
     if (asSwipe) {
@@ -533,8 +652,17 @@ async function reply(asSwipe = false) {
       state.messages.push(m);
       showSwipe(m, 0, true);
     }
-    if (scene && state.cfg.autoImage) drawImages(state.lastScene);
     save(); render(); renderNpcs(); setStatus('');
+    if (!scene && due && state.cfg.sceneBy === 'helper') { /* the helper writes the picture after the reply is on screen */
+      try {
+        setStatus('Writing image prompt…');
+        sw.scene = await scenePromptFor(state.messages);
+        const m = state.messages[state.messages.length - 1];
+        if (m.swipes[m.swipeIdx] === sw) { m.scene = sw.scene; setScene(sw.scene); }
+        save(); render(); setStatus('');
+      } catch (e) { setStatus('Image prompt skipped: ' + e.message); }
+    }
+    if (sw.scene && state.cfg.autoImage) drawImages(state.lastScene);
     if (state.messages.length - state.summarizedUpTo > state.cfg.compactAt) {
       try { await compact(); } catch (e) { setStatus('Compaction skipped: ' + e.message); }
     }
@@ -551,11 +679,18 @@ async function compact(force = false) {
   const end = state.messages.length - state.cfg.keepRecent;
   if (end <= state.summarizedUpTo) { if (force) setStatus('Nothing old enough to compact yet.'); return; }
   setStatus('Compacting memory…');
-  const sys = `You maintain the long-term memory of an interactive story. Rewrite the summary so it includes the new events. Keep: key plot events in order, decisions ${state.userName} made, promises, relationships and how they changed, injuries, items, locations, and unresolved threads. Drop filler. Past tense, under 450 words. Output only the summary.`;
+  const sys = `You maintain the long-term memory of an interactive story. Output exactly two tagged parts and nothing else:
+<note>A detailed record of only the new events: who was there, where, what happened in order, specific details (names, places, items, numbers, outfits, injuries), promises and secrets, and exact wording of anything important said. 120–300 words, past tense. This note is filed away and brought back later when these details come up again, so be concrete rather than general.</note>
+<summary>The whole story so far, rewritten to include the new events. Keep: key plot events in order, decisions ${state.userName} made, promises, relationships and how they changed, injuries, items, locations, and unresolved threads. Drop filler. Past tense, under 450 words.</summary>`;
   const input = `Current summary:\n${state.summary || '(none)'}\n\nNew events to fold in:\n${transcript(state.messages.slice(state.summarizedUpTo, end))}`;
-  state.summary = await gemini(sys, ask(input), { temperature: 0.3 });
+  const out = await helper(sys, ask(input), { temperature: 0.3 });
+  const part = tag => (out.match(new RegExp('<' + tag + '>([\\s\\S]*?)</' + tag + '>', 'i')) || [])[1]?.trim();
+  const note = part('note'), summary = part('summary') || out.replace(/<note>[\s\S]*?<\/note>/i, '').replace(/<\/?summary>/gi, '').trim();
+  if (!summary) throw new Error('The summary came back empty — nothing was changed.');
+  if (note) state.vault.push({ from: state.summarizedUpTo, to: end, text: note });
+  state.summary = summary;
   state.summarizedUpTo = end;
-  save(); render(); setStatus('Memory compacted.');
+  save(); render(); renderVault(); setStatus(note ? 'Memory compacted and filed in the vault.' : 'Memory compacted.');
 }
 
 /* ---------- Character generator ---------- */
@@ -905,7 +1040,7 @@ function renderLantern() {
 
 /* ---- js/main.js ---- */
 /* ---------- Events ---------- */
-byId('tplHelp').textContent = 'Macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{summary}} {{npcs}} {{tagRules}}. Keep {{tagRules}} somewhere, or dialogue colors, dossier updates and scene prompts stop working.';
+byId('tplHelp').textContent = 'Macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{summary}} {{recall}} {{npcs}} {{tagRules}}. {{recall}} holds matching notes from the memory vault (added after the summary if you leave it out). Keep {{tagRules}} somewhere, or dialogue colors, dossier updates and scene prompts stop working.';
 
 byId('send').onclick = () => {
   const t = byId('input').value.trim();
@@ -962,7 +1097,7 @@ byId('log').onclick = e => {
   }
 };
 
-byId('openSettings').onclick = () => { bindFields(); renderNpcs(); byId('sysPreview').textContent = ''; byId('drawer').classList.add('open'); };
+byId('openSettings').onclick = () => { bindFields(); renderNpcs(); renderVault(); byId('sysPreview').textContent = ''; byId('drawer').classList.add('open'); };
 byId('closeSettings').onclick = () => { byId('drawer').classList.remove('open'); if (!state.messages.length) { greet(); save(); } render(); };
 byId('apiKey').oninput = () => { apiKey = byId('apiKey').value.trim(); try { localStorage.setItem(KEY_STORE, apiKey); } catch (e) {} };
 byId('previewSys').onclick = () => { byId('sysPreview').textContent = systemPrompt(); };
@@ -985,6 +1120,19 @@ byId('modelList').onclick = e => {
   if (m) { state.model = m; byId('modelField').value = m; save(); }
 };
 
+byId('vaultList').oninput = e => {
+  const i = e.target.dataset.vi;
+  if (i !== undefined && state.vault[i]) { state.vault[i].text = e.target.value; save(); }
+};
+byId('vaultList').onclick = e => {
+  const i = e.target.dataset.vdel;
+  if (i !== undefined && confirm('Delete this memory note?')) { state.vault.splice(Number(i), 1); save(); renderVault(); }
+};
+byId('vaultTest').onclick = () => {
+  const hits = recallNotes(state.messages);
+  byId('vaultPreview').textContent = hits.length ? hits.map(v => `messages ${v.from + 1}–${v.to}: ${v.text}`).join('\n\n') : 'Nothing in the vault matches the last few messages.';
+};
+
 byId('addNpc').onclick = () => {
   const n = Object.assign(blankNpc(), { color: nextColor(), locked: true });
   state.npcs.push(n); save(); renderNpcs();
@@ -1004,14 +1152,14 @@ byId('importFile').onchange = async e => {
   if (!f) return;
   try {
     state = migrate(JSON.parse(await f.text()));
-    save(); bindFields(); renderNpcs(); render(); setStatus('Imported.');
+    save(); bindFields(); renderNpcs(); renderVault(); render(); setStatus('Imported.');
   } catch (err) { setStatus('⚠ Import failed: ' + err.message); }
 };
 byId('newChat').onclick = () => {
-  if (!confirm('Start a new chat? Messages, summary and unpinned characters are cleared; setup, system prompt and pinned characters are kept.')) return;
-  Object.assign(state, { messages: [], summary: '', summarizedUpTo: 0, npcs: state.npcs.filter(n => n.pinned), lastScene: '' });
+  if (!confirm('Start a new chat? Messages, summary, memory vault and unpinned characters are cleared; setup, system prompt and pinned characters are kept.')) return;
+  Object.assign(state, { messages: [], summary: '', summarizedUpTo: 0, vault: [], npcs: state.npcs.filter(n => n.pinned), lastScene: '' });
   byId('scene').innerHTML = ''; byId('sceneWrap').hidden = true;
-  greet(); save(); bindFields(); renderNpcs(); render();
+  greet(); save(); bindFields(); renderNpcs(); renderVault(); render();
 };
 
 /* ---------- Hollowmere Nights import ---------- */

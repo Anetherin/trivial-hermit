@@ -16,14 +16,19 @@ function drawImages(p) {
   } catch (e) { setStatus('⚠ Image plugin error: ' + e.message); }
 }
 
+/* An image prompt for the latest moment, written by the helper model. */
+async function scenePromptFor(msgs = state.messages) {
+  const present = activeNpcs(msgs).map(n => n.name).concat(state.userName).join(', ');
+  const sys = `Turn the latest moment of a story into one image prompt. Characters who may be in frame: ${present}.\n${state.cfg.sceneRules || DEFAULT_SCENE_RULES}\nOutput only the prompt.`;
+  const latest = msgs.slice(-4).map(m => stripSay(m.text)).join('\n\n');
+  return (await helper(sys, ask(`Latest moment:\n${latest}`), { temperature: 0.5 })).replace(/^<scene>|<\/scene>$/gi, '').trim();
+}
+
 async function rewriteScenePrompt() {
   busy(true);
   try {
     setStatus('Writing image prompt…');
-    const present = activeNpcs().map(n => n.name).concat(state.userName).join(', ');
-    const sys = `Turn the latest moment of a story into one image prompt. Characters who may be in frame: ${present}.\n${state.cfg.sceneRules || DEFAULT_SCENE_RULES}\nOutput only the prompt.`;
-    const latest = state.messages.slice(-4).map(m => stripSay(m.text)).join('\n\n');
-    setScene(await gemini(sys, ask(`Latest moment:\n${latest}`), { temperature: 0.5 }));
+    setScene(await scenePromptFor());
     save(); setStatus('Prompt ready — edit it or hit Generate.');
   } catch (e) {
     setStatus('⚠ ' + e.message);

@@ -9,5 +9,9 @@
 - Storage keys `tl_state` / `tl_key` must not change (existing saves). Save shape changes go in `migrate()` (js/core.js).
 - `js/lantern.js` imports from penchant-lantern (Cloudflare Pages, `penchant-lantern.pages.dev`): split sets `data/guests/` (+ optional `data/characters/`) read via `index.json` and deep-merged like the game's loader (`fetchSet`, falls back to old single files), plus `races.json`, `body.json` for wording.
   Imported dossiers carry `source: 'lantern:<key>'`.
+- Background jobs (compaction, vault notes, image prompts) call `helper()` (js/gemini.js, `state.helperModel`), not
+  `gemini()`; the story itself stays on the main model. `systemPrompt(msgs, { scene })` is built per turn: `{{recall}}`
+  (js/memory.js `recallBlock`, appended to `{{summary}}` when a saved template lacks it) and scene rules only when
+  `sceneDue()` and `cfg.sceneBy === 'narrator'`. Compaction returns `<note>` (→ `state.vault`) + `<summary>`.
 - Content the user wants explicit goes in their own prompt templates, not in code.
 - After changes: `node tools/build.mjs && node tools/smoke.mjs`.

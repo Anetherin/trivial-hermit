@@ -11,6 +11,7 @@
   var FILES = [
     'js/core.js',
     'js/gemini.js',
+    'js/memory.js',
     'js/prompt.js',
     'js/tags.js',
     'js/images.js',

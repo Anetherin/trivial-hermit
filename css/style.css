@@ -49,3 +49,5 @@ label.inline input{width:auto}
 #lanternList summary{cursor:pointer;font-size:13px}
 .lanternPack{display:flex;flex-wrap:wrap;gap:4px 14px;padding:6px 0 0 12px}
 .lanternPack small{color:var(--acc)}
+.vault{border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin:8px 0}
+.vault small{color:var(--muted)}

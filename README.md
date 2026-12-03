@@ -17,7 +17,8 @@ No Pages? `node tools/build.mjs` makes `dist/tavern-lite.html`, which you can pa
 | `markup.html`, `css/style.css` | page layout and styles |
 | `data/prompts.json` | default narration style, scene-prompt rules and system prompt (edit freely) |
 | `js/core.js` | helpers, defaults, save/load, migrations |
-| `js/gemini.js` | Gemini calls |
+| `js/gemini.js` | Gemini calls (`helper()` = the cheaper helper model, falls back to the main one) |
+| `js/memory.js` | memory vault: filed notes and keyword recall |
 | `js/prompt.js` | character lookup, colors, system prompt, tag rules |
 | `js/tags.js` | reading `<npc>`/`<scene>` tags out of replies |
 | `js/images.js` | image prompts and the text-to-image plugin |
@@ -25,6 +26,16 @@ No Pages? `node tools/build.mjs` makes `dist/tavern-lite.html`, which you can pa
 | `js/render.js` | drawing the chat and dossiers |
 | `js/lantern.js` | import characters from Hollowmere Nights |
 | `js/main.js` | buttons and startup |
+
+## Memory and the helper model
+- **Helper model** (Setup → Gemini API, default `gemini-flash-lite-latest`): writes summaries, memory notes and image
+  prompts, so the main model's free quota goes to the story. Blank = everything on the main model; if the helper fails,
+  the main model takes over.
+- **Memory vault** (Setup → Memory): each compaction rewrites the running summary *and* files a detailed note of the
+  messages it folded away. Every reply, notes sharing uncommon words (names, places, items) with the last few messages
+  go back into the prompt as `{{recall}}`. Keyword scoring only: no embeddings, no extra calls. Notes are editable.
+- **Image prompts per turn**: written by the helper after the reply (default) or by the narrator inside it, every Nth
+  reply. The narrator's prompt only carries the scene rules on turns where it writes the picture.
 
 ## Importing Hollowmere Nights guests
 Setup → Characters → *Import from Hollowmere Nights* → **Load**. It reads the guest packs (`data/guests/`) from

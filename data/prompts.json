@@ -2,7 +2,7 @@
   "_readme": [
     "Default texts for Tavern-lite. Edit freely; long texts are arrays of lines (joined with newlines).",
     "These are only defaults: Setup in the app keeps your own edited copy, and the Reset buttons go back to what is here.",
-    "systemTemplate macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{summary}} {{npcs}} {{tagRules}}."
+    "systemTemplate macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{summary}} {{recall}} {{npcs}} {{tagRules}}. {{recall}} is empty unless the memory vault has matching notes."
   ],
   "style": "Second person, present tense. Vivid and sensory without purple prose. Characters have their own goals and push back. Natural, distinct dialogue for each character.",
   "sceneRules": [
@@ -26,6 +26,8 @@
     "",
     "## Story so far",
     "{{summary}}",
+    "",
+    "{{recall}}",
     "",
     "## Characters",
     "{{npcs}}",

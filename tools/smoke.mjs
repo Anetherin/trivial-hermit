@@ -35,7 +35,17 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ headless: true });
 const ctx = await browser.newContext();
 await ctx.addInitScript(() => { try { if (!localStorage.getItem('tl_key')) localStorage.setItem('tl_key', 'fake'); } catch (e) {} });
-await ctx.route('https://generativelanguage.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: REPLY }] } }] }) }));
+const CALLS = []; /* every Gemini request: { model, system } */
+await ctx.route('https://generativelanguage.googleapis.com/**', r => {
+  const model = (r.request().url().match(/models\/([^:?]+)/) || [])[1] || '';
+  let system = '';
+  try { system = JSON.parse(r.request().postData() || '{}').systemInstruction.parts[0].text; } catch (e) {}
+  CALLS.push({ model, system });
+  let text = system.includes('<scene>') ? REPLY : REPLY.replace(/<scene>[\s\S]*?<\/scene>/, ''); /* like the model: a scene tag only when asked */
+  if (system.includes('<note>')) text = '<note>Corvin the smuggler offered passage to Eldmoor for the silver key.</note>\n<summary>MOCK SUMMARY</summary>';
+  else if (system.startsWith('Turn the latest moment')) text = 'Mara at the bar, lantern light';
+  r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }) });
+});
 await ctx.route(/^https:\/\/penchant-lantern\.pages\.dev\/data\/([\w\/-]+)\.json/, r => {
   const name = r.request().url().match(/data\/([\w\/-]+)\.json/)[1];
   const f = path.join(LANTERN, name + '.json');
@@ -175,6 +185,51 @@ await guard('8 dist', async () => {
   await p2.waitForSelector('.msg:has-text("Hello.")', { timeout: 10000 });
   const log = await p2.locator('#log').innerText();
   check('8 dist: loads, chat works, tags hidden, no errors', !/Mara at the bar|appearance: tall/.test(log) && errors.length === n0);
+});
+
+await guard('10 helper, scene, vault, recall', async () => {
+  await page.evaluate(() => { state.cfg.sceneBy = 'helper'; state.cfg.sceneEvery = 1; state.helperModel = 'gemini-flash-lite-latest'; state.lastScene = ''; save(); });
+  CALLS.length = 0;
+  await page.fill('#input', 'Hello again');
+  await page.click('#send');
+  await page.waitForFunction(() => /lantern light/.test(state.lastScene || ''), null, { timeout: 10000 });
+  await page.waitForFunction(() => !document.getElementById('send').disabled, null, { timeout: 10000 });
+  const story = CALLS.find(c => !c.system.startsWith('Turn the latest moment')), pic = CALLS.find(c => c.system.startsWith('Turn the latest moment'));
+  check('10 story call uses the main model, no scene rule', !!story && story.model === 'gemini-flash-latest' && !story.system.includes('End every reply with <scene>'), story && story.model);
+  check('10 image prompt written by the helper model', !!pic && pic.model === 'gemini-flash-lite-latest', pic && pic.model);
+
+  await page.evaluate(() => { state.cfg.sceneBy = 'narrator'; state.cfg.sceneEvery = 2; save(); });
+  CALLS.length = 0;
+  await page.evaluate(() => { window.__due = sceneDue(modelCount() + 1); });
+  const due = await page.evaluate(() => window.__due);
+  await page.fill('#input', 'And again');
+  await page.click('#send');
+  await page.waitForFunction(n => document.querySelectorAll('.msg').length > n, await page.$$eval('.msg', x => x.length), { timeout: 10000 });
+  await page.waitForFunction(() => !document.getElementById('send').disabled, null, { timeout: 10000 });
+  const s2 = CALLS[0] ? CALLS[0].system : '';
+  check('10 narrator mode: scene rule only on due turns (every 2nd)', s2.includes('End every reply with <scene>') === due && CALLS.length === 1, `due=${due} calls=${CALLS.length}`);
+
+  await page.evaluate(() => { state.cfg.keepRecent = 2; save(); });
+  CALLS.length = 0;
+  await page.evaluate(() => compact(true));
+  const s3 = await st();
+  check('10 compaction: helper model, summary + vault note', CALLS[0] && CALLS[0].model === 'gemini-flash-lite-latest' && s3.summary === 'MOCK SUMMARY' && s3.vault.length === 1 && /Corvin/.test(s3.vault[0].text), JSON.stringify({ model: CALLS[0] && CALLS[0].model, vault: s3.vault.length }));
+
+  const recalled = await page.evaluate(() => systemPrompt([{ role: 'user', text: 'Is Corvin still waiting at the docks?' }]));
+  const quiet = await page.evaluate(() => systemPrompt([{ role: 'user', text: 'I order another drink.' }]));
+  check('10 recall: matching note injected, nothing when unrelated', /Recalled from earlier[\s\S]*Corvin/.test(recalled) && !/Recalled from earlier/.test(quiet));
+  await page.evaluate(() => { state.systemTemplate = state.systemTemplate.replace('{{recall}}', ''); });
+  const fallback = await page.evaluate(() => systemPrompt([{ role: 'user', text: 'Is Corvin still waiting at the docks?' }]));
+  check('10 recall still added after the summary for templates without {{recall}}', /MOCK SUMMARY\s+## Recalled from earlier/.test(fallback));
+
+  await page.evaluate(() => { state.helperModel = 'no-such-model'; });
+  const errBefore = errors.length;
+  await page.route(/models\/no-such-model/, r => r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: { message: 'models/no-such-model is not found' } }) }));
+  CALLS.length = 0;
+  const out = await page.evaluate(() => helper('Turn the latest moment into a prompt.', ask('x')).then(t => t, e => 'ERR ' + e.message));
+  check('10 bad helper model falls back to the main model', out === 'Mara at the bar, lantern light' && CALLS.some(c => c.model === 'gemini-flash-latest'), out);
+  errors.splice(errBefore); /* the 404 above is on purpose */
+  await page.evaluate(() => { state.helperModel = 'gemini-flash-lite-latest'; save(); });
 });
 
 if (errors.length) errors.forEach(e => console.log('  ' + e));

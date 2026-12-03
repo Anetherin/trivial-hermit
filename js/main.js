@@ -1,5 +1,5 @@
 /* ---------- Events ---------- */
-byId('tplHelp').textContent = 'Macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{summary}} {{npcs}} {{tagRules}}. Keep {{tagRules}} somewhere, or dialogue colors, dossier updates and scene prompts stop working.';
+byId('tplHelp').textContent = 'Macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{summary}} {{recall}} {{npcs}} {{tagRules}}. {{recall}} holds matching notes from the memory vault (added after the summary if you leave it out). Keep {{tagRules}} somewhere, or dialogue colors, dossier updates and scene prompts stop working.';
 
 byId('send').onclick = () => {
   const t = byId('input').value.trim();
@@ -56,7 +56,7 @@ byId('log').onclick = e => {
   }
 };
 
-byId('openSettings').onclick = () => { bindFields(); renderNpcs(); byId('sysPreview').textContent = ''; byId('drawer').classList.add('open'); };
+byId('openSettings').onclick = () => { bindFields(); renderNpcs(); renderVault(); byId('sysPreview').textContent = ''; byId('drawer').classList.add('open'); };
 byId('closeSettings').onclick = () => { byId('drawer').classList.remove('open'); if (!state.messages.length) { greet(); save(); } render(); };
 byId('apiKey').oninput = () => { apiKey = byId('apiKey').value.trim(); try { localStorage.setItem(KEY_STORE, apiKey); } catch (e) {} };
 byId('previewSys').onclick = () => { byId('sysPreview').textContent = systemPrompt(); };
@@ -79,6 +79,19 @@ byId('modelList').onclick = e => {
   if (m) { state.model = m; byId('modelField').value = m; save(); }
 };
 
+byId('vaultList').oninput = e => {
+  const i = e.target.dataset.vi;
+  if (i !== undefined && state.vault[i]) { state.vault[i].text = e.target.value; save(); }
+};
+byId('vaultList').onclick = e => {
+  const i = e.target.dataset.vdel;
+  if (i !== undefined && confirm('Delete this memory note?')) { state.vault.splice(Number(i), 1); save(); renderVault(); }
+};
+byId('vaultTest').onclick = () => {
+  const hits = recallNotes(state.messages);
+  byId('vaultPreview').textContent = hits.length ? hits.map(v => `messages ${v.from + 1}–${v.to}: ${v.text}`).join('\n\n') : 'Nothing in the vault matches the last few messages.';
+};
+
 byId('addNpc').onclick = () => {
   const n = Object.assign(blankNpc(), { color: nextColor(), locked: true });
   state.npcs.push(n); save(); renderNpcs();
@@ -98,14 +111,14 @@ byId('importFile').onchange = async e => {
   if (!f) return;
   try {
     state = migrate(JSON.parse(await f.text()));
-    save(); bindFields(); renderNpcs(); render(); setStatus('Imported.');
+    save(); bindFields(); renderNpcs(); renderVault(); render(); setStatus('Imported.');
   } catch (err) { setStatus('⚠ Import failed: ' + err.message); }
 };
 byId('newChat').onclick = () => {
-  if (!confirm('Start a new chat? Messages, summary and unpinned characters are cleared; setup, system prompt and pinned characters are kept.')) return;
-  Object.assign(state, { messages: [], summary: '', summarizedUpTo: 0, npcs: state.npcs.filter(n => n.pinned), lastScene: '' });
+  if (!confirm('Start a new chat? Messages, summary, memory vault and unpinned characters are cleared; setup, system prompt and pinned characters are kept.')) return;
+  Object.assign(state, { messages: [], summary: '', summarizedUpTo: 0, vault: [], npcs: state.npcs.filter(n => n.pinned), lastScene: '' });
   byId('scene').innerHTML = ''; byId('sceneWrap').hidden = true;
-  greet(); save(); bindFields(); renderNpcs(); render();
+  greet(); save(); bindFields(); renderNpcs(); renderVault(); render();
 };
 
 /* ---------- Hollowmere Nights import ---------- */

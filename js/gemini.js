@@ -1,7 +1,7 @@
 /* ---------- Gemini ---------- */
-async function gemini(system, contents, { temperature = 0.9 } = {}) {
+async function gemini(system, contents, { temperature = 0.9, model: useModel } = {}) {
   if (!apiKey) throw new Error('Add your Gemini API key in Setup.');
-  let model = state.model.trim();
+  let model = String(useModel || state.model).trim();
   if (model.startsWith('models/')) model = model.slice(7);
   const url = API_BASE + '/' + model + ':generateContent';
   const body = { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature } };
@@ -24,13 +24,26 @@ async function gemini(system, contents, { temperature = 0.9 } = {}) {
       continue;
     }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error?.message || `HTTP ${res.status}`);
+    if (!res.ok) { const err = new Error(data.error?.message || `HTTP ${res.status}`); err.status = res.status; throw err; }
     const cand = data.candidates?.[0];
     const text = (cand?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
     if (!text) throw new Error(`Empty reply (${data.promptFeedback?.blockReason || cand?.finishReason || 'no text'})`);
     return text;
   }
   throw new Error('Still rate limited — wait a minute and try again.');
+}
+
+/* Background jobs (summaries, memory notes, image prompts) go to the cheaper helper model, which also has its own
+   free-tier quota. If the helper model name is wrong or unavailable, fall back to the main model. */
+async function helper(system, contents, opts = {}) {
+  const m = String(state.helperModel || '').trim();
+  if (!m || m === state.model.trim()) return gemini(system, contents, opts);
+  try { return await gemini(system, contents, Object.assign({}, opts, { model: m })); }
+  catch (e) {
+    if (!(e.status === 400 || e.status === 403 || e.status === 404) && !/not found|not supported|rate limited/i.test(e.message)) throw e;
+    setStatus(`Helper model ${m} failed (${e.message.slice(0, 80)}); using the main model.`);
+    return gemini(system, contents, opts);
+  }
 }
 
 function asContents(msgs) {

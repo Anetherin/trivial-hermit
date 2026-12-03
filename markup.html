@@ -35,6 +35,9 @@
     <label>Model</label>
     <div class="row"><input id="modelField" data-bind="model"><button id="listModels" class="mini">List models</button></div>
     <div id="modelList"></div>
+    <label>Helper model (summaries, memory notes, image prompts; blank = main model)</label>
+    <input data-bind="helperModel" placeholder="gemini-flash-lite-latest">
+    <div class="hint">A cheaper model for the background jobs keeps the main model's free quota for the story. If it fails, the main model takes over.</div>
 
     <h2>You</h2>
     <label>Name and dialogue color</label>
@@ -62,7 +65,11 @@
     <div class="hint">Instructions the model gets through the tagRules macro. Tags are read out of each reply and stripped from what you see.</div>
     <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.sayTags"> Color-tag dialogue by speaker</label>
     <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.npcTags"> Character dossier updates inside replies</label>
-    <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.sceneTags"> Scene image prompt with every reply</label>
+    <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.sceneTags"> Scene image prompts</label>
+    <div class="row">
+      <div><label>Written by</label><select data-bind="cfg.sceneBy"><option value="helper">Helper model (after the reply)</option><option value="narrator">Narrator (inside the reply)</option></select></div>
+      <div><label>Every Nth reply</label><input type="number" min="1" data-bind="cfg.sceneEvery"></div>
+    </div>
     <label>Scene prompt rules (how Gemini writes image prompts)</label>
     <textarea data-bind="cfg.sceneRules" rows="7" style="font-size:13px"></textarea>
     <button id="resetScene" class="mini" style="margin-top:6px">Reset scene rules</button>
@@ -80,6 +87,17 @@
       <div><label>Keep recent messages verbatim</label><input type="number" data-bind="cfg.keepRecent"></div>
       <div><label>Compact when over</label><input type="number" data-bind="cfg.compactAt"></div>
     </div>
+    <label class="inline" style="margin-top:8px"><input type="checkbox" data-bind="cfg.recall"> Recall from the memory vault</label>
+    <div class="hint">Each compaction also files a detailed note of what it folded away. Notes that share uncommon words (names, places, items) with the last few messages go back into the prompt.</div>
+    <div class="row">
+      <div><label>Notes recalled per reply</label><input type="number" min="0" max="8" data-bind="cfg.recallK"></div>
+      <div><label>Match strictness</label><input type="number" min="0" step="0.5" data-bind="cfg.recallMin"></div>
+    </div>
+    <details style="margin-top:8px"><summary>Memory vault <span id="vaultCount"></span></summary>
+      <button id="vaultTest" class="mini" style="margin-top:6px">What would be recalled now?</button>
+      <pre id="vaultPreview"></pre>
+      <div id="vaultList"></div>
+    </details>
 
     <h2>Characters</h2>
     <div class="hint">Every character is a dossier. Pinned ones are always in the prompt; others are added when their name or an alias appears in the last 8 messages. Locked ones don't change automatically; the model's edits wait as suggestions.</div>
