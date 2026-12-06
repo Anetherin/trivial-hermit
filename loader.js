@@ -18,12 +18,15 @@
     'js/chat.js',
     'js/render.js',
     'js/lantern.js',
+    'js/scenarios.js',
     'js/main.js'
   ];
   window.TH_FILES = FILES;
   /* Editable data, loaded before any script runs. Each becomes window.TH_DATA['<name>']. */
   var DATA_FILES = ['prompts'];
+  var DATA_DIRS = ['scenarios'];
   window.TH_DATA_FILES = DATA_FILES;
+  window.TH_DATA_DIRS = DATA_DIRS;
 
   var link = document.createElement('link');
   link.rel = 'stylesheet'; link.href = BASE + 'css/style.css?v=' + V;
@@ -44,6 +47,14 @@
   var jobs = DATA_FILES.map(function (n) {
     if (window.TH_DATA[n]) return null;            /* already inlined (single-file build) */
     return get('data/' + n + '.json', true).then(function (d) { window.TH_DATA[n] = d; });
+  });
+  DATA_DIRS.forEach(function (n) {
+    if (window.TH_DATA[n]) return;
+    jobs.push(get('data/' + n + '/index.json', true).then(function (ids) {
+      return Promise.all((ids || []).map(function (id) { return get('data/' + n + '/' + id + '.json', true); })).then(function (arr) {
+        window.TH_DATA[n] = arr;
+      });
+    }));
   });
   if (!document.getElementById('app')) jobs.push(get('markup.html').then(function (html) { document.body.insertAdjacentHTML('beforeend', html); }));
 

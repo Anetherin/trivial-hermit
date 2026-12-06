@@ -8,7 +8,12 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 const loader = read('loader.js');
 const files = [...loader.matchAll(/^\s*'(js\/[^']+\.js)',?$/gm)].map(m => m[1]);
 const dataNames = [...loader.match(/var DATA_FILES = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+const dataDirs = [...(loader.match(/var DATA_DIRS = \[([^\]]*)\]/) || [, ''])[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
 const data = Object.fromEntries(dataNames.map(n => [n, JSON.parse(read(`data/${n}.json`))]));
+for (const n of dataDirs) {
+  const ids = JSON.parse(read(`data/${n}/index.json`));
+  data[n] = ids.map(id => JSON.parse(read(`data/${n}/${id}.json`)));
+}
 /* The whole app runs inside one IIFE, as the original single file did. */
 const js = files.map(f => `/* ---- ${f} ---- */\n` + read(f)).join('\n');
 const html = `<style>

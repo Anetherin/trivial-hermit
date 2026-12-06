@@ -39,6 +39,17 @@
     <input data-bind="helperModel" placeholder="gemini-flash-lite-latest">
     <div class="hint">A cheaper model for the background jobs keeps the main model's free quota for the story. If it fails, the main model takes over.</div>
 
+    <h2>Scenarios</h2>
+    <div class="genbox" id="scenarioBox">
+      <label style="margin-top:0">Choose a starter scenario &amp; lorebook</label>
+      <div class="row">
+        <select id="scenarioSelect"></select>
+        <button id="scenarioApply" class="primary">Apply scenario</button>
+        <button id="scenarioImportPack" hidden>Import pack from Lantern</button>
+      </div>
+      <div id="scenarioInfo" class="hint" style="margin-top:6px"></div>
+    </div>
+
     <h2>You</h2>
     <label>Name and dialogue color</label>
     <div class="row"><input type="color" data-bind="userColor"><input data-bind="userName"></div>
@@ -51,6 +62,11 @@
     <label>Narration style (voice, point of view, tone, pacing)</label><textarea data-bind="narrator.style" rows="4"></textarea>
     <label>Scenario (world, setting, premise)</label><textarea data-bind="narrator.scenario" rows="4"></textarea>
     <label>Opening message (used on a new chat)</label><textarea data-bind="narrator.greeting" rows="3"></textarea>
+
+    <h2>Lorebook</h2>
+    <div class="hint">World notes and rules injected into <code>{{lore}}</code> when pinned or when any keyword appears in the last 8 messages.</div>
+    <div id="loreList"></div>
+    <button id="addLore" style="margin-top:8px">+ Add lore entry</button>
 
     <h2>System prompt</h2>
     <div class="hint" id="tplHelp"></div>
@@ -120,6 +136,7 @@
         <div id="lanternList"></div>
         <div class="row" style="margin-top:6px">
           <label class="inline"><input type="checkbox" id="lanternPin"> pin (always in prompt)</label>
+          <label class="inline" id="lanternNativeWrap" hidden><input type="checkbox" id="lanternNative" checked> native scenario lore</label>
           <button id="lanternImport" class="primary">Import selected</button>
         </div>
       </div>

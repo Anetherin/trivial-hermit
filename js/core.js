@@ -7,6 +7,7 @@ const KEY_STORE = 'tl_key', STATE_STORE = 'tl_state';
 const FIELDS = ['appearance', 'personality', 'history', 'status'];
 const PALETTE = ['#e07a5f', '#81b29a', '#f2cc8f', '#9fb4ff', '#d291bc', '#6ec6ca', '#c3a6ff', '#f4a259', '#a3c94f', '#ffd166', '#7fd8be', '#ff9e7d'];
 const cap = s => s[0].toUpperCase() + s.slice(1);
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /* Default texts live in data/prompts.json (window.TH_DATA.prompts). */
 const TXT = (window.TH_DATA || {}).prompts || {};
@@ -16,13 +17,15 @@ const DEFAULT_SCENE_RULES = lines(TXT.sceneRules);
 const DEFAULT_TEMPLATE = lines(TXT.systemTemplate);
 
 const defaults = () => ({
-  v: 4,
+  v: 5,
   model: 'gemini-flash-latest',
   helperModel: 'gemini-flash-lite-latest', /* summaries, memory notes, image prompt rewrites; blank = the main model */
+  scenarioId: '',
   userName: 'You', userColor: '#9fd3ff', userDesc: '', userLook: '',
   narrator: { name: 'Narrator', color: '#ff8fa3', style: DEFAULT_STYLE, scenario: '', greeting: '' },
   imageStyle: 'anime illustration, detailed, soft lighting',
   systemTemplate: DEFAULT_TEMPLATE,
+  lore: [],
   messages: [], summary: '', summarizedUpTo: 0, vault: [],
   npcs: [], lastScene: '',
   cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, autoImage: false, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
@@ -42,6 +45,9 @@ function blankNpc(name) {
   const n = { name: name || 'New character', aliases: [], color: '', pinned: false, locked: false, pending: null };
   FIELDS.forEach(f => n[f] = '');
   return n;
+}
+function blankLore(title) {
+  return { title: title || 'New entry', keys: [], pinned: false, enabled: true, content: '' };
 }
 function swipeOf(m) {
   return { text: m.text || '', notes: m.notes || [], scene: m.scene || '', updates: [] };
@@ -63,6 +69,17 @@ function migrate(raw) {
   s.cfg = Object.assign(defaults().cfg, s.cfg);
   /* penchant-lantern moved from GitHub Pages to Cloudflare Pages */
   if (/anetherin\.github\.io\/penchant-lantern/i.test(String(s.cfg.lanternUrl || ''))) s.cfg.lanternUrl = defaults().cfg.lanternUrl;
+  if (raw && raw.v && raw.v < 5 && !String(s.systemTemplate).includes('{{lore}}') && String(s.systemTemplate).includes('{{scenario}}')) {
+    s.systemTemplate = String(s.systemTemplate).replace('{{scenario}}', '{{scenario}}\n\n## World & Lore\n{{lore}}');
+  }
+  s.scenarioId = String(s.scenarioId || '');
+  s.lore = (s.lore || []).map(e => ({
+    title: e.title || 'Untitled',
+    keys: Array.isArray(e.keys) ? e.keys.map(x => String(x).trim()).filter(Boolean) : String(e.keys || '').split(',').map(x => x.trim()).filter(Boolean),
+    pinned: !!e.pinned,
+    enabled: e.enabled !== false,
+    content: lines(e.content)
+  }));
   s.npcs = (s.npcs || []).map(n => {
     const o = Object.assign(blankNpc(n.name || 'Unnamed'), { aliases: n.aliases || [], color: validColor(n.color), pinned: !!n.pinned, locked: !!n.locked, pending: n.pending || null });
     if (n.source) o.source = n.source; /* e.g. 'lantern:hinata' for characters imported from Hollowmere Nights */
@@ -77,7 +94,7 @@ function migrate(raw) {
   });
   delete s.cfg.sceneBy; delete s.cfg.sceneEvery; /* briefly had helper-written image prompts */
   s.vault = Array.isArray(s.vault) ? s.vault.filter(v => v && v.text) : [];
-  s.v = 4;
+  s.v = 5;
   return s;
 }
 

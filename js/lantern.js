@@ -90,9 +90,11 @@ async function loadLanternFiles(files) {
   setStatus(`Loaded ${Object.keys(chars).length} characters from ${names.join(', ')}.`);
   renderLantern();
 }
+async function loadLanternFile(file) { return loadLanternFiles(file ? [file] : []); }
 
 /* ----- wording ----- */
 function raceLook(c) {
+  if (c.design && c.design.raceLook) return c.design.raceLook;
   const r = (lanternData.races || {})[c.race] || {};
   const sub = c.sub && r.subs && r.subs[c.sub];
   if (sub && sub.look) return sub.look;
@@ -111,6 +113,7 @@ function lanternAppearance(c) {
   const d = c.design || {};
   const outfit = realKeys(c.outfits).map(k => c.outfits[k]).find(o => o && o.prompt);
   return [
+    d.promptName,
     `${c.age ? c.age + '-year-old ' : 'adult '}${raceLook(c)}`,
     d.build && `${d.build} build`,
     bodyLook(c),
@@ -122,21 +125,27 @@ function lanternAppearance(c) {
     outfit && `usually wears ${outfit.prompt}`
   ].filter(Boolean).join(', ');
 }
-function lanternPersonality(c) {
+function lanternPersonality(c, nativeMode = false) {
   const bits = [c.personality];
   if (c.traits && c.traits.length) bits.push(`Traits: ${c.traits.join(', ')}`);
   if (c.style) bits.push(`Style: ${c.style}`);
-  if (c.unique && c.unique.name) bits.push(`${c.unique.name}: ${c.unique.desc || ''}`.trim());
+  if (!nativeMode && c.unique && c.unique.name) bits.push(`${c.unique.name}: ${c.unique.desc || ''}`.trim());
   return bits.filter(Boolean).join('. ').replace(/\.\./g, '.');
 }
-function lanternHistory(c) {
-  const out = [c.backstory || ''];
-  const bonds = realKeys(c.bonds).map(k => {
-    const b = c.bonds[k], other = lanternData.chars[k];
-    const who = other ? other.name : cap(k);
-    return `${who}${b.kind ? ` (${b.kind})` : ''}${b.note ? ': ' + b.note : ''}`;
-  });
-  if (bonds.length) out.push('Knows: ' + bonds.join('; '));
+function lanternHistory(c, excludeSet = null, overrideHistory = null, bondOpts = null) {
+  const out = [overrideHistory != null ? overrideHistory : (c.backstory || '')];
+  const excl = excludeSet || new Set();
+  if (bondOpts && bondOpts.override !== undefined) {
+    const ovB = Array.isArray(bondOpts.override) ? bondOpts.override.filter(Boolean).join('; ') : String(bondOpts.override || '');
+    if (ovB) out.push('Knows: ' + ovB);
+  } else if (!(bondOpts && bondOpts.strip)) {
+    const bonds = realKeys(c.bonds).filter(k => !excl.has(k)).map(k => {
+      const b = c.bonds[k], other = lanternData.chars[k];
+      const who = other ? other.name : cap(k);
+      return `${who}${b.kind ? ` (${b.kind})` : ''}${b.note ? ': ' + b.note : ''}`;
+    });
+    if (bonds.length) out.push('Knows: ' + bonds.join('; '));
+  }
   return out.filter(Boolean).join('\n');
 }
 
@@ -154,43 +163,94 @@ function lanternColor(word) {
   return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
-function lanternToNpc(key, c) {
+function lanternToNpc(key, c, opts = {}) {
+  const sc = opts.native ? opts.scenario : null;
+  const ov = (sc && sc.npcOverrides && sc.npcOverrides[key]) || null;
+  const excl = new Set((sc && sc.lanternExclude) || []);
   /* the game's own short name if set; no first-word alias when the name isn't a name without its number (Android 18) */
   const words = String(c.name || key).split(/\s+/);
   const first = c.short || (/^\d/.test(words[1] || '') ? '' : words[0]);
+  let appearance = lanternAppearance(c);
+  if (ov && ov.appearance) appearance = lines(ov.appearance);
+  else if (ov && Array.isArray(ov.appearanceReplace)) {
+    for (const [find, repl] of ov.appearanceReplace) {
+      if (find) appearance = appearance.replace(new RegExp(escapeRe(find), 'gi'), repl || '');
+    }
+  }
+  const aliases = [...new Set([
+    ...(first && first !== (c.name || key) ? [first] : []),
+    ...((ov && ov.aliases) || [])
+  ])];
+  const bondOpts = (sc && (sc.stripBonds || (ov && 'bonds' in ov)))
+    ? { strip: !!sc.stripBonds, override: (ov && 'bonds' in ov) ? ov.bonds : undefined }
+    : null;
   return {
     name: c.name || cap(key),
-    aliases: first && first !== c.name ? [first] : [],
-    color: lanternColor(c.favColor),
-    appearance: lanternAppearance(c),
-    personality: lanternPersonality(c),
-    history: lanternHistory(c),
-    status: ''
+    aliases,
+    color: (ov && validColor(ov.color)) || lanternColor(c.favColor),
+    appearance,
+    personality: (ov && ov.personality) ? lines(ov.personality) : lanternPersonality(c, !!sc),
+    history: lanternHistory(c, excl, ov && ov.history != null ? lines(ov.history) : null, bondOpts),
+    status: (ov && ov.status) ? lines(ov.status) : '',
+    pinned: !!(opts.pinned || (sc && (sc.lanternPin || []).includes(key)))
   };
 }
 
-function importLantern(keys, pinned) {
-  const done = [];
+function importLantern(keys, pinned, opts = {}) {
+  const done = [], counts = { added: 0, updated: 0, pending: 0, unchanged: 0, total: 0 };
   for (const key of keys) {
     const c = lanternData.chars[key];
     if (!c) continue;
-    const src = 'lantern:' + key, fresh = lanternToNpc(key, c);
+    counts.total++;
+    const src = 'lantern:' + key, fresh = lanternToNpc(key, c, Object.assign({}, opts, { pinned }));
     let n = state.npcs.find(x => x.source === src) || findNpc(fresh.name);
     if (!n) {
-      n = Object.assign(blankNpc(fresh.name), fresh, { source: src, pinned: !!pinned, color: fresh.color || nextColor() });
+      n = Object.assign(blankNpc(fresh.name), fresh, { source: src, pinned: fresh.pinned, color: fresh.color || nextColor() });
       state.npcs.push(n);
+      counts.added++;
       done.push(`${n.name} added`);
       continue;
     }
     n.source = src;
     const fields = {};
     FIELDS.forEach(f => { if (fresh[f] && fresh[f] !== n[f]) fields[f] = fresh[f]; });
-    if (!Object.keys(fields).length) { done.push(`${n.name} unchanged`); continue; }
-    if (n.locked) { n.pending = Object.assign(n.pending || {}, fields); done.push(`${n.name}: suggestion pending`); }
-    else { Object.assign(n, fields); n.aliases = [...new Set([...(n.aliases || []), ...fresh.aliases])]; done.push(`${n.name} updated`); }
+    const pinChanged = !n.locked && fresh.pinned && !n.pinned;
+    if (!Object.keys(fields).length && !pinChanged) {
+      if (!n.locked && fresh.aliases.length) n.aliases = [...new Set([...(n.aliases || []), ...fresh.aliases])];
+      counts.unchanged++;
+      done.push(`${n.name} unchanged`);
+      continue;
+    }
+    if (n.locked) {
+      if (Object.keys(fields).length) n.pending = Object.assign(n.pending || {}, fields);
+      counts.pending++;
+      done.push(`${n.name}: suggestion pending`);
+    } else {
+      Object.assign(n, fields);
+      if (fresh.pinned) n.pinned = true;
+      n.aliases = [...new Set([...(n.aliases || []), ...fresh.aliases])];
+      counts.updated++;
+      done.push(`${n.name} updated`);
+    }
   }
   save(); renderNpcs(); render(); renderLantern();
-  setStatus(done.length ? done.join(' · ') : 'Nothing picked.');
+  if (!opts.quiet) setStatus(done.length ? done.join(' · ') : 'Nothing picked.');
+  return counts;
+}
+
+async function importLanternPack(sc) {
+  if (!sc || !sc.pack) return null;
+  if (!lanternData || !Object.values(lanternData.chars).some(c => c.pack === sc.pack)) {
+    await loadLantern();
+  }
+  const excl = new Set(sc.lanternExclude || []);
+  const keys = Object.entries(lanternData.chars)
+    .filter(([k, c]) => c.pack === sc.pack && !excl.has(k))
+    .map(([k]) => k);
+  if (!keys.length) throw new Error(`No characters found for pack "${sc.pack}".`);
+  const res = importLantern(keys, false, { native: true, scenario: sc, quiet: true });
+  setStatus(`Imported ${keys.length} ${sc.packLabel || sc.pack} characters (${res.added} added, ${res.updated} updated${res.pending ? ', ' + res.pending + ' pending' : ''}).`);
+  return res;
 }
 
 function renderLantern() {

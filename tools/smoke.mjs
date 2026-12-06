@@ -6,9 +6,16 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const LANTERN = path.resolve(process.env.LANTERN || path.join(root, '..', 'penchant-lantern', 'data')); /* a penchant-lantern checkout's data folder */
-const require = createRequire('/opt/npm-tools/node_modules/');
-const { chromium } = require('playwright');
+const LANTERN = [process.env.LANTERN, process.env.LANTERN_DATA, path.join(root, '..', 'penchant-lantern', 'data'), '/home/claude/anetherin/penchant-lantern/data'].find(p => p && fs.existsSync(p));
+if (!LANTERN) throw new Error('Cannot find penchant-lantern/data');
+const require = createRequire(import.meta.url);
+let pw;
+for (const m of ['playwright', process.env.PLAYWRIGHT_PATH, '/opt/npm-tools/node_modules/playwright', '/opt/node-tools/node_modules/playwright', path.resolve(process.execPath, '../../lib/node_modules/playwright')]) {
+  if (!m) continue;
+  try { pw = require(m); break; } catch {}
+}
+if (!pw) throw new Error('Cannot find module playwright');
+const { chromium } = pw;
 
 const results = [];
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  -- ' + detail : ''}`); };
@@ -46,7 +53,7 @@ await ctx.route('https://generativelanguage.googleapis.com/**', r => {
   else if (system.startsWith('Turn the latest moment')) text = 'Mara at the bar, lantern light';
   r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }) });
 });
-await ctx.route(/^https:\/\/penchant-lantern\.pages\.dev\/data\/([\w\/-]+)\.json/, r => {
+await ctx.route(/^https:\/\/(?:penchant-lantern\.pages\.dev|anetherin\.github\.io\/penchant-lantern)\/data\/([\w\/-]+)\.json/, r => {
   const name = r.request().url().match(/data\/([\w\/-]+)\.json/)[1];
   const f = path.join(LANTERN, name + '.json');
   if (!f.startsWith(LANTERN) || !fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' });
@@ -167,26 +174,6 @@ await guard('9 image', async () => {
   check('9 image buttons: status mentions Perchance, no exception', /Perchance/i.test(s1) && /Perchance/i.test(s2) && errors.length === before, `"${s1}" / "${s2}"`);
 });
 
-await guard('8 dist', async () => {
-  execFileSync('node', [path.join(root, 'tools/build.mjs')], { stdio: 'pipe' });
-  const html = fs.readFileSync(path.join(root, 'dist/tavern-lite.html'), 'utf8');
-  const bad = [];
-  for (const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
-    m[1].split('\n').forEach((ln, i) => { if (ln.replace(/'\/' \+ '\//g, '').includes('//')) bad.push(`script line ${i + 1}: ${ln.trim().slice(0, 140)}`); });
-  }
-  check('8 dist <script> has no `//` outside the \'/\' + \'/ pattern', bad.length === 0, bad.length ? '\n    ' + bad.join('\n    ') : '');
-  const p2 = await ctx.newPage();
-  watch(p2, 'dist');
-  const n0 = errors.length;
-  await p2.goto(base + '/__dist.html');
-  await p2.waitForSelector('#app', { timeout: 10000 });
-  await p2.fill('#input', 'Hi dist');
-  await p2.click('#send');
-  await p2.waitForSelector('.msg:has-text("Hello.")', { timeout: 10000 });
-  const log = await p2.locator('#log').innerText();
-  check('8 dist: loads, chat works, tags hidden, no errors', !/Mara at the bar|appearance: tall/.test(log) && errors.length === n0);
-});
-
 await guard('10 helper, vault, recall', async () => {
   CALLS.length = 0;
   await page.fill('#input', 'Hello again');
@@ -219,6 +206,174 @@ await guard('10 helper, vault, recall', async () => {
   check('10 bad helper model falls back to the main model', out === 'Mara at the bar, lantern light' && CALLS.some(c => c.model === 'gemini-flash-latest'), out);
   errors.splice(errBefore); /* the 404 above is on purpose */
   await page.evaluate(() => { state.helperModel = 'gemini-flash-lite-latest'; save(); });
+});
+
+await guard('11 wuthering-waves', async () => {
+  const scIds = await page.evaluate(() => (window.TH_DATA?.scenarios || []).map(s => s.id));
+  check('11 TH_DATA.scenarios has all 9 scenarios', scIds.length === 9 && scIds.includes('wuthering-waves') && scIds.includes('pokemon'), JSON.stringify(scIds));
+  await page.click('#openSettings');
+  await page.selectOption('#scenarioSelect', 'wuthering-waves');
+  await page.click('#scenarioApply');
+  const s = await st();
+  const log = await page.locator('#log').innerText();
+  const promptBase = await page.evaluate(() => systemPrompt());
+  const promptRin = await page.evaluate(() => systemPrompt([{ role: 'user', text: 'Tell me about Rinascita.' }]));
+  check('11 WuWa scenario sets Rover, greeting, 7 lore, 3 starter NPCs',
+    s.userName === 'Rover' && s.lore.length === 7 && s.npcs.length === 3 && s.vault.length === 0 && /Gorges of Spirits/.test(log) && /Yangyang/.test(log),
+    `user=${s.userName} lore=${s.lore.length} npcs=${s.npcs.length}`);
+  check('11 lorebook injects pinned Tacet Mark lore and gates Rinascita by keyword',
+    /Tacet Mark Overload/.test(promptBase) && !/Ragunna/.test(promptBase) && /Ragunna/.test(promptRin));
+  await page.click('#scenarioImportPack');
+  await page.waitForFunction(() => state.npcs.length === 14, null, { timeout: 10000 });
+  const s2 = await st();
+  const fleur = s2.npcs.find(n => n.source === 'lantern:fleurdelys');
+  const badRef = s2.npcs.filter(n => /Hollowmere|\bSam(?:'s)?\b/.test(`${n.history}\n${n.personality}`)).map(n => n.name);
+  check('11 WuWa pack imports 11 native NPCs (14 total), excludes fem_rover, scrubs Hollowmere & lantern halo',
+    s2.npcs.length === 14 && !s2.npcs.some(n => n.source === 'lantern:fem_rover') && badRef.length === 0 && !!fleur && !/lantern halo/i.test(fleur.appearance) && /tide-crest halo/i.test(fleur.appearance),
+    `npcs=${s2.npcs.length} badRef=${JSON.stringify(badRef)}`);
+});
+
+await guard('12 pokemon', async () => {
+  await page.selectOption('#scenarioSelect', 'pokemon');
+  await page.click('#scenarioApply');
+  const s = await st();
+  const log = await page.locator('#log').innerText();
+  check('12 Pokemon scenario resets userName to You, seeds 4 Pallet starters, shows Pallet greeting',
+    s.userName === 'You' && s.npcs.length === 4 && /Delia/.test(log) && /Daisy Oak/.test(log),
+    `user=${s.userName} npcs=${s.npcs.length}`);
+  await page.click('#scenarioImportPack');
+  await page.waitForFunction(() => state.npcs.length === 28, null, { timeout: 10000 });
+  const s2 = await st();
+  const pinnedNames = s2.npcs.filter(n => n.pinned).map(n => n.name);
+  const badRef = s2.npcs.filter(n => /Hollowmere|\bSam(?:'s)?\b/.test(`${n.history}\n${n.personality}`)).map(n => n.name);
+  const wb = await page.evaluate(() => ({
+    falsePos: activeNpcs([{ role: 'user', text: 'maybe we can enjoy tea' }]).filter(n => !n.pinned).map(n => n.name),
+    truePos: activeNpcs([{ role: 'user', text: 'May waved to Nurse Joy' }]).filter(n => !n.pinned).map(n => n.name)
+  }));
+  check('12 Pokemon pack imports all 28 with zero duplicates, 4 pinned, zero Hollowmere/Sam',
+    s2.npcs.length === 28 && pinnedNames.length === 4 && badRef.length === 0,
+    `npcs=${s2.npcs.length} pinned=${pinnedNames.length} badRef=${JSON.stringify(badRef)}`);
+  check('12 word-boundary matching avoids maybe/enjoy false positives for May/Joy',
+    wb.falsePos.length === 0 && wb.truePos.includes('May') && wb.truePos.includes('Joy'),
+    JSON.stringify(wb));
+});
+
+await guard('13 lore-ui-and-migrate', async () => {
+  const mig3 = await page.evaluate(() => migrate({
+    v: 3,
+    systemTemplate: 'Intro\n## Scenario\n{{scenario}}\n## Characters\n{{npcs}}',
+    cfg: { lanternUrl: 'https:' + '/' + '/anetherin.github.io/penchant-lantern/' }
+  }));
+  const mig4 = await page.evaluate(() => migrate({
+    v: 4,
+    systemTemplate: 'Intro\n## Scenario\n{{scenario}}\n## Story so far\n{{summary}}\n{{recall}}\n## Characters\n{{npcs}}',
+    vault: [{ from: 0, to: 4, text: 'Kept note.' }]
+  }));
+  check('13 migrate v3 & v4 -> v5 updates lanternUrl, adds {{lore}}, keeps vault, sets v=5',
+    mig3.v === 5 && mig3.cfg.lanternUrl === 'https:' + '/' + '/penchant-lantern.pages.dev/' && mig3.systemTemplate.includes('{{lore}}')
+    && mig4.v === 5 && mig4.systemTemplate.includes('{{lore}}') && mig4.systemTemplate.includes('{{recall}}') && mig4.vault.length === 1,
+    JSON.stringify({ v3: mig3.v, v4: mig4.v, vault: mig4.vault.length }));
+  const beforeLore = (await st()).lore.length;
+  await page.click('#addLore');
+  await page.evaluate(() => {
+    const det = document.querySelector('#loreList details:last-child');
+    const setVal = (sel, val) => { const el = det.querySelector(sel); el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); };
+    setVal('[data-lf="title"]', 'Custom Smoke Note');
+    setVal('[data-lf="keys"]', 'smokekey');
+    setVal('[data-lf="content"]', 'Smoke lore content.');
+  });
+  await page.reload();
+  await page.waitForSelector('#app');
+  await page.waitForFunction(() => typeof state !== 'undefined');
+  const sAfter = await st();
+  const custom = sAfter.lore.find(e => e.title === 'Custom Smoke Note');
+  check('13 custom lore entry persists across reload',
+    sAfter.lore.length === beforeLore + 1 && !!custom && custom.keys.includes('smokekey') && custom.content === 'Smoke lore content.');
+});
+
+await guard('14 batch2-scenarios', async () => {
+  if (!(await page.locator('#drawer.open').count())) await page.click('#openSettings');
+  const specs = [
+    { id: 'fate', total: 5, pinned: 3, user: 'You', noAndroid: ['lantern:illyasviel'] },
+    { id: 'persona', total: 8, pinned: 3, user: 'You' },
+    { id: 'zelda', total: 8, pinned: 4, user: 'Link' },
+    { id: 'fire-emblem', total: 13, pinned: 4, user: 'You' },
+    { id: 'xenoblade', total: 9, pinned: 3, user: 'You', noAndroid: ['lantern:pyra', 'lantern:mythra', 'lantern:pneuma'] },
+    { id: 'tales', total: 10, pinned: 3, user: 'You' }
+  ];
+  for (const spec of specs) {
+    await page.selectOption('#scenarioSelect', spec.id);
+    await page.click('#scenarioApply');
+    const s = await st();
+    const promptBase = await page.evaluate(() => systemPrompt());
+    const firstPinned = s.lore.find(e => e.pinned);
+    check(`14 ${spec.id} apply sets user=${spec.user}, >=5 lore, 1 greeting, pinned lore in prompt`,
+      s.scenarioId === spec.id && s.userName === spec.user && s.lore.length >= 5 && s.messages.length === 1 && !!firstPinned && promptBase.includes(firstPinned.title),
+      `user=${s.userName} lore=${s.lore.length} npcs=${s.npcs.length}`);
+    await page.click('#scenarioImportPack');
+    await page.waitForFunction(n => state.npcs.length === n, spec.total, { timeout: 10000 });
+    const s2 = await st();
+    const pinnedN = s2.npcs.filter(n => n.pinned).length;
+    const badRef = s2.npcs.filter(n => /Hollowmere|\bSam(?:'s)?\b/.test(`${n.history}\n${n.personality}`)).map(n => n.name);
+    const badAndroid = (spec.noAndroid || []).filter(src => {
+      const npc = s2.npcs.find(n => n.source === src);
+      return !npc || /android woman/i.test(npc.appearance);
+    });
+    check(`14 ${spec.id} Lantern import gives ${spec.total} NPCs (${spec.pinned} pinned), 0 dups, 0 Hollowmere/Sam`,
+      s2.npcs.length === spec.total && pinnedN === spec.pinned && badRef.length === 0 && badAndroid.length === 0,
+      `npcs=${s2.npcs.length} pinned=${pinnedN} badRef=${JSON.stringify(badRef)} badAndroid=${JSON.stringify(badAndroid)}`);
+  }
+});
+
+await guard('15 naruto-after', async () => {
+  if (!(await page.locator('#drawer.open').count())) await page.click('#openSettings');
+  await page.selectOption('#scenarioSelect', 'naruto-after');
+  await page.click('#scenarioApply');
+  const s = await st();
+  const log = await page.locator('#log').innerText();
+  const promptBase = await page.evaluate(() => systemPrompt());
+  check('15 naruto-after apply sets You, 7 lore, 4 pinned starters, Lust-Tomoe lore & greeting',
+    s.scenarioId === 'naruto-after' && s.userName === 'You' && s.lore.length === 7 && s.npcs.length === 4 && /Tomoe/.test(log) && /Shiori/.test(log) && /Tomoe's Lust Takeover/.test(promptBase),
+    `user=${s.userName} lore=${s.lore.length} npcs=${s.npcs.length}`);
+  await page.click('#scenarioImportPack');
+  await page.waitForFunction(() => state.npcs.length === 23, null, { timeout: 10000 });
+  const s2 = await st();
+  const pinnedN = s2.npcs.filter(n => n.pinned).length;
+  const badRef = s2.npcs.filter(n => /Hollowmere|\bSam(?:'s)?\b/.test(`${n.history}\n${n.personality}\n${n.appearance}`)).map(n => n.name);
+  const badRace = s2.npcs.filter(n => /demon woman|dwarf woman|spirit woman|elf woman|beastkin|cheetah ears|bat wings|pointed elf ears|android woman/i.test(n.appearance)).map(n => `${n.name}: ${n.appearance}`);
+  const yuk = s2.npcs.find(n => n.source === 'lantern:yukine');
+  const maki = s2.npcs.find(n => n.source === 'lantern:maki');
+  const hib = s2.npcs.find(n => n.source === 'lantern:hibiki');
+  check('15 naruto-after imports all 23 (4 pinned), 0 dups, 0 Hollowmere/Sam, 0 fantasy races',
+    s2.npcs.length === 23 && pinnedN === 4 && badRef.length === 0 && badRace.length === 0,
+    `npcs=${s2.npcs.length} pinned=${pinnedN} badRef=${JSON.stringify(badRef)} badRace=${JSON.stringify(badRace)}`);
+  check('15 naruto-after keeps preexisting-only bonds',
+    !!yuk && !/^Knows:/m.test(yuk.history)
+    && !!maki && /Marina Shiraishi/.test(maki.history) && !/\bMei\b|\bMio\b/.test(maki.history)
+    && !!hib && /Kotone Amagi/.test(hib.history) && !/\bEmi\b/.test(hib.history),
+    JSON.stringify({ yuk: yuk?.history, maki: maki?.history, hib: hib?.history }));
+});
+
+await guard('8 dist', async () => {
+  execFileSync('node', [path.join(root, 'tools/build.mjs')], { stdio: 'pipe' });
+  const html = fs.readFileSync(path.join(root, 'dist/tavern-lite.html'), 'utf8');
+  const bad = [];
+  for (const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+    m[1].split('\n').forEach((ln, i) => { if (ln.replace(/'\/' \+ '\//g, '').includes('//')) bad.push(`script line ${i + 1}: ${ln.trim().slice(0, 140)}`); });
+  }
+  check('8 dist <script> has no `//` outside the \'/\' + \'/ pattern', bad.length === 0, bad.length ? '\n    ' + bad.join('\n    ') : '');
+  const p2 = await ctx.newPage();
+  watch(p2, 'dist');
+  const n0 = errors.length;
+  await p2.goto(base + '/__dist.html');
+  await p2.waitForSelector('#app', { timeout: 10000 });
+  const distSc = await p2.evaluate(() => (window.TH_DATA?.scenarios || []).map(s => s.id));
+  await p2.fill('#input', 'Hi dist');
+  await p2.click('#send');
+  await p2.waitForSelector('.msg:has-text("Hello.")', { timeout: 10000 });
+  const log = await p2.locator('#log').innerText();
+  const expectedSc = ['wuthering-waves', 'pokemon', 'fate', 'persona', 'zelda', 'fire-emblem', 'xenoblade', 'tales', 'naruto-after'];
+  check('8 dist: loads all 9 scenarios, chat works, tags hidden, no errors', distSc.length === 9 && expectedSc.every(id => distSc.includes(id)) && !/Mara at the bar|appearance: tall/.test(log) && errors.length === n0, JSON.stringify(distSc));
 });
 
 if (errors.length) errors.forEach(e => console.log('  ' + e));

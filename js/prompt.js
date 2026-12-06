@@ -9,10 +9,22 @@ function colorFor(who) {
   if (k === state.narrator.name.toLowerCase()) return validColor(state.narrator.color) || '#ff8fa3';
   return validColor(findNpc(who)?.color) || 'var(--dialogue)';
 }
-function activeNpcs(msgs = state.messages) {
-  const recent = msgs.slice(-8).map(m => m.text).join('\n').toLowerCase();
-  return state.npcs.filter(n => n.pinned || [n.name, ...(n.aliases || [])].some(a => a && recent.includes(a.toLowerCase())));
+function matchesKey(haystack, key) {
+  const k = String(key || '').trim();
+  if (!k) return false;
+  const pre = /^\w/.test(k) ? '\\b' : '';
+  const post = /\w$/.test(k) ? '\\b' : '';
+  return new RegExp(pre + escapeRe(k) + post, 'i').test(haystack);
 }
+function activeNpcs(msgs = state.messages) {
+  const recent = msgs.slice(-8).map(m => m.text).join('\n');
+  return state.npcs.filter(n => n.pinned || [n.name, ...(n.aliases || [])].some(a => matchesKey(recent, a)));
+}
+function activeLore(msgs = state.messages) {
+  const recent = msgs.slice(-8).map(m => m.text).join('\n');
+  return (state.lore || []).filter(e => e.enabled !== false && String(e.content || '').trim() && (e.pinned || (e.keys || []).some(k => matchesKey(recent, k))));
+}
+function loreBlock(e) { return `### ${e.title}\n${e.content}`; }
 
 /* ---------- System prompt ---------- */
 function npcBlock(n) {
@@ -46,6 +58,7 @@ Include only the fields that are new or changed, each written in full (it replac
 /* Built fresh for every reply: recalled memories only go in when something matches. */
 function systemPrompt(msgs = state.messages) {
   const npcs = activeNpcs(msgs);
+  const lore = activeLore(msgs);
   const recall = recallBlock(msgs);
   const tpl = state.systemTemplate;
   const persona = [state.userDesc, state.userLook && `Appearance: ${state.userLook}`].filter(Boolean).join('\n');
@@ -55,6 +68,7 @@ function systemPrompt(msgs = state.messages) {
     userPersona: persona || '(not specified)',
     style: state.narrator.style || DEFAULT_STYLE,
     scenario: state.narrator.scenario || '(not specified)',
+    lore: lore.length ? lore.map(loreBlock).join('\n\n') : '(none active)',
     summary: (state.summary || '(nothing yet — the story is just starting)') + (recall && !tpl.includes('{{recall}}') ? '\n\n' + recall : ''),
     recall,
     npcs: npcs.length ? npcs.map(npcBlock).join('\n\n') : '(none in the current scene)',

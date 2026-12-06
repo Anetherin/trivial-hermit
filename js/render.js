@@ -43,6 +43,50 @@ function render() {
   log.scrollTop = log.scrollHeight;
 }
 
+function loreTag(e) {
+  const keys = e.keys || [];
+  const base = e.pinned ? 'always' : (keys.length ? keys.slice(0, 3).join(', ') + (keys.length > 3 ? ', …' : '') : 'no keys');
+  return e.enabled === false ? `${base} · off` : base;
+}
+
+function renderLore(openLast = false) {
+  const box = byId('loreList');
+  if (!box) return;
+  const wasOpen = new Set([...box.querySelectorAll('details[open]')].map(d => Number(d.dataset.li)));
+  if (openLast && state.lore.length) wasOpen.add(state.lore.length - 1);
+  box.innerHTML = '';
+  state.lore.forEach((e, i) => {
+    const d = document.createElement('details');
+    d.className = `lore${e.enabled === false ? ' off' : ''}`;
+    d.dataset.li = String(i);
+    if (wasOpen.has(i)) d.open = true;
+    d.innerHTML = `<summary><span>${escText(e.title || 'Untitled')}</span> <small>${escText(loreTag(e))}</small></summary>
+<div class="loreBody">
+  <div class="row"><input data-lf="title" value="${esc(e.title)}"><button data-lrm class="mini">✕</button></div>
+  <div class="row" style="margin-top:6px"><label class="inline"><input type="checkbox" data-lf="enabled" ${e.enabled !== false ? 'checked' : ''}> enabled</label><label class="inline"><input type="checkbox" data-lf="pinned" ${e.pinned ? 'checked' : ''}> always in prompt</label></div>
+  <label>Keywords (comma-separated, matched in last 8 messages)</label><input data-lf="keys" value="${esc((e.keys || []).join(', '))}">
+  <label>Lore</label><textarea data-lf="content" rows="4">${escText(e.content)}</textarea>
+</div>`;
+    const onEdit = ev => {
+      const f = ev.target.dataset.lf;
+      if (!f) return;
+      e[f] = (f === 'enabled' || f === 'pinned') ? ev.target.checked
+           : f === 'keys' ? ev.target.value.split(',').map(s => s.trim()).filter(Boolean)
+           : ev.target.value;
+      d.classList.toggle('off', e.enabled === false);
+      d.querySelector('summary span').textContent = e.title || 'Untitled';
+      d.querySelector('summary small').textContent = loreTag(e);
+      save();
+    };
+    d.addEventListener('input', onEdit);
+    d.addEventListener('change', onEdit);
+    d.querySelector('[data-lrm]').onclick = () => {
+      if (confirm(`Delete lore "${e.title || 'Untitled'}"?`)) { state.lore.splice(i, 1); save(); renderLore(); }
+    };
+    box.append(d);
+  });
+}
+
 function renderNpcs() {
   const box = byId('npcList');
   box.innerHTML = '';

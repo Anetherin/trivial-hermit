@@ -46,12 +46,11 @@ function applyUpdate(u) {
 }
 
 /* ---------- Image prompts: fill each named character's looks in ---------- */
-function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 function expandScene(scene) {
   let out = String(scene || '');
   const people = [{ names: [state.userName], look: state.userLook }, ...state.npcs.map(n => ({ names: [n.name, ...(n.aliases || [])], look: n.appearance }))];
   for (const p of people) {
-    const look = String(p.look || '').trim().replace(/\s+/g, ' ').slice(0, 300);
+    const look = String(p.look || '').trim().replace(/\s+/g, ' ').slice(0, 400);
     if (!look) continue;
     for (const nm of p.names.filter(Boolean)) {
       const re = new RegExp('\\b' + escapeRe(nm) + '\\b', 'i');

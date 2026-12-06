@@ -13,19 +13,24 @@ No Pages? `node tools/build.mjs` makes `dist/tavern-lite.html`, which you can pa
 ## Files
 | Path | What |
 |---|---|
-| `loader.js` | loads CSS, markup, data and scripts in order |
+| `loader.js` | loads CSS, markup, data (`DATA_FILES` + `DATA_DIRS`) and scripts in order |
 | `markup.html`, `css/style.css` | page layout and styles |
 | `data/prompts.json` | default narration style, scene-prompt rules and system prompt (edit freely) |
-| `js/core.js` | helpers, defaults, save/load, migrations |
+| `data/scenarios/` | starter scenario presets, lorebooks, starter NPCs, and native Lantern overrides (`index.json` + per-pack JSON) |
+| `js/core.js` | helpers, defaults, save/load, migrations (`v: 5`) |
 | `js/gemini.js` | Gemini calls (`helper()` = the cheaper helper model, falls back to the main one) |
 | `js/memory.js` | memory vault: filed notes and keyword recall |
-| `js/prompt.js` | character lookup, colors, system prompt, tag rules |
+| `js/prompt.js` | character lookup, lorebook matching, colors, system prompt, tag rules |
 | `js/tags.js` | reading `<npc>`/`<scene>` tags out of replies |
 | `js/images.js` | image prompts and the text-to-image plugin |
 | `js/chat.js` | replies, swipes, memory compaction, character generator |
-| `js/render.js` | drawing the chat and dossiers |
-| `js/lantern.js` | import characters from Hollowmere Nights |
+| `js/render.js` | drawing the chat, lorebook entries, and dossiers |
+| `js/lantern.js` | import characters from Hollowmere Nights (split folders + native scenario overrides) |
+| `js/scenarios.js` | scenario picker, preset application, and pack import helpers |
 | `js/main.js` | buttons and startup |
+
+## Scenarios, Lorebook & Importing Hollowmere Nights guests
+Setup → **Scenarios** comes seeded with starter worlds (**Wuthering Waves**, **Pokémon — Tension Trainers**, **Fate**, **Persona**, **The Legend of Zelda**, **Fire Emblem**, **Xenoblade**, **Tales of**, and **Naruto After (Exam AU)**). Applying a scenario sets the premise, opening message, user persona, keyword-triggered **Lorebook** (`{{lore}}`), and starter NPCs, plus a one-click button to import the matching cast from Hollowmere Nights using native-world lore overrides.
 
 ## Memory and the helper model
 - **Helper model** (Setup → Gemini API, default `gemini-flash-lite-latest`): writes summaries, memory notes and

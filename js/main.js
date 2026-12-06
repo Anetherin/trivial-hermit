@@ -1,5 +1,5 @@
 /* ---------- Events ---------- */
-byId('tplHelp').textContent = 'Macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{summary}} {{recall}} {{npcs}} {{tagRules}}. {{recall}} holds matching notes from the memory vault (added after the summary if you leave it out). Keep {{tagRules}} somewhere, or dialogue colors, dossier updates and scene prompts stop working.';
+byId('tplHelp').textContent = 'Macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{lore}} {{summary}} {{recall}} {{npcs}} {{tagRules}}. {{recall}} holds matching notes from the memory vault (added after the summary if you leave it out). Keep {{tagRules}} somewhere, or dialogue colors, dossier updates and scene prompts stop working.';
 
 byId('send').onclick = () => {
   const t = byId('input').value.trim();
@@ -56,7 +56,7 @@ byId('log').onclick = e => {
   }
 };
 
-byId('openSettings').onclick = () => { bindFields(); renderNpcs(); renderVault(); byId('sysPreview').textContent = ''; byId('drawer').classList.add('open'); };
+byId('openSettings').onclick = () => { bindFields(); renderScenarios(true); renderLore(); renderNpcs(); renderVault(); byId('sysPreview').textContent = ''; byId('drawer').classList.add('open'); };
 byId('closeSettings').onclick = () => { byId('drawer').classList.remove('open'); if (!state.messages.length) { greet(); save(); } render(); };
 byId('apiKey').oninput = () => { apiKey = byId('apiKey').value.trim(); try { localStorage.setItem(KEY_STORE, apiKey); } catch (e) {} };
 byId('previewSys').onclick = () => { byId('sysPreview').textContent = systemPrompt(); };
@@ -96,6 +96,20 @@ byId('addNpc').onclick = () => {
   const n = Object.assign(blankNpc(), { color: nextColor(), locked: true });
   state.npcs.push(n); save(); renderNpcs();
 };
+byId('addLore').onclick = () => {
+  state.lore.push(blankLore());
+  save(); renderLore(true);
+};
+byId('scenarioSelect').onchange = () => renderScenarios(false);
+byId('scenarioApply').onclick = () => applyScenario(byId('scenarioSelect').value);
+byId('scenarioImportPack').onclick = async () => {
+  const btn = byId('scenarioImportPack');
+  const sc = findScenario(byId('scenarioSelect').value);
+  btn.disabled = true;
+  try { await importLanternPack(sc); }
+  catch (e) { setStatus(`⚠ Could not import ${sc?.packLabel || 'pack'} (${e.message}). Check the Lantern URL or pick data/guests/${sc?.pack || 'pack'}.json in the file picker below.`); }
+  finally { btn.disabled = false; }
+};
 
 byId('exportBtn').onclick = () => {
   const out = clone(state);
@@ -111,7 +125,7 @@ byId('importFile').onchange = async e => {
   if (!f) return;
   try {
     state = migrate(JSON.parse(await f.text()));
-    save(); bindFields(); renderNpcs(); renderVault(); render(); setStatus('Imported.');
+    save(); bindFields(); renderScenarios(true); renderLore(); renderNpcs(); renderVault(); render(); setStatus('Imported.');
   } catch (err) { setStatus('⚠ Import failed: ' + err.message); }
 };
 byId('newChat').onclick = () => {
@@ -136,9 +150,11 @@ byId('lanternFile').onchange = async e => {
 byId('lanternFilter').oninput = renderLantern;
 byId('lanternImport').onclick = () => {
   const keys = [...document.querySelectorAll('#lanternList [data-lk]:checked')].map(x => x.dataset.lk);
-  importLantern(keys, byId('lanternPin').checked);
+  const sc = activeScenario();
+  const native = !!(byId('lanternNative') && byId('lanternNative').checked && sc);
+  importLantern(keys, byId('lanternPin').checked, { native, scenario: sc });
 };
 
 /* ---------- Start ---------- */
-greet(); save(); bindFields(); renderNpcs(); render();
+greet(); save(); bindFields(); renderScenarios(true); renderLore(); renderNpcs(); renderVault(); render();
 if (!apiKey) byId('openSettings').click();
