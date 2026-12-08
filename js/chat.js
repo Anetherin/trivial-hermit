@@ -2,9 +2,12 @@
 function showSwipe(m, idx, isLast) {
   m.swipeIdx = Math.max(0, Math.min(idx, m.swipes.length - 1));
   const sw = m.swipes[m.swipeIdx];
-  if (isLast && m.prevNpcs) { /* dossiers follow whichever version of the last reply is showing */
+  if (isLast && m.prevNpcs) { /* dossiers & sim follow whichever version of the last reply is showing */
     state.npcs = clone(m.prevNpcs);
-    sw.notes = (sw.updates || []).map(applyUpdate).filter(Boolean);
+    if (m.prevSim) state.sim = clone(m.prevSim);
+    const npcNotes = (sw.updates || []).map(applyUpdate).filter(Boolean);
+    const simNotes = typeof applySimUpdate === 'function' ? (sw.simUpdates || []).map(applySimUpdate).filter(Boolean) : [];
+    sw.notes = npcNotes.concat(simNotes);
   }
   m.text = sw.text; m.notes = sw.notes; m.scene = sw.scene;
   if (isLast) setScene(sw.scene);
@@ -14,33 +17,37 @@ async function reply(asSwipe = false) {
   const last = state.messages[state.messages.length - 1];
   if (asSwipe && last?.role !== 'model') asSwipe = false;
   const history = asSwipe ? state.messages.slice(state.summarizedUpTo, -1) : state.messages.slice(state.summarizedUpTo);
-  const saved = state.npcs;
+  const saved = state.npcs, savedSim = state.sim;
   const base = asSwipe && last.prevNpcs ? clone(last.prevNpcs) : clone(state.npcs);
+  const baseSim = asSwipe && last.prevSim ? clone(last.prevSim) : clone(state.sim);
   busy(true);
   setStatus(`${state.narrator.name} is writing…`);
   try {
     state.npcs = clone(base);
+    state.sim = clone(baseSim);
     const raw = await gemini(systemPrompt(history), asContents(history));
-    const { text, updates, scene } = parseReply(raw);
-    const sw = { text: text || '(empty reply)', notes: [], scene, updates };
+    const { text, updates, scene, simUpdates } = parseReply(raw);
+    const sw = { text: text || '(empty reply)', notes: [], scene, updates, simUpdates };
     if (asSwipe) {
       if (!last.swipes) { last.swipes = [swipeOf(last)]; last.swipeIdx = 0; }
       last.prevNpcs = base;
+      last.prevSim = baseSim;
       last.swipes.push(sw);
       showSwipe(last, last.swipes.length - 1, true);
     } else {
-      state.messages.forEach(m => delete m.prevNpcs);
-      const m = { role: 'model', swipes: [sw], swipeIdx: 0, prevNpcs: base };
+      state.messages.forEach(m => { delete m.prevNpcs; delete m.prevSim; });
+      const m = { role: 'model', swipes: [sw], swipeIdx: 0, prevNpcs: base, prevSim: baseSim };
       state.messages.push(m);
       showSwipe(m, 0, true);
     }
     if (scene && state.cfg.autoImage) drawImages(state.lastScene);
-    save(); render(); renderNpcs(); setStatus('');
+    save(); render(); renderNpcs(); if (typeof renderSim === 'function') renderSim(); setStatus('');
     if (state.messages.length - state.summarizedUpTo > state.cfg.compactAt) {
       try { await compact(); } catch (e) { setStatus('Compaction skipped: ' + e.message); }
     }
   } catch (e) {
     state.npcs = saved;
+    state.sim = savedSim;
     setStatus('⚠ ' + e.message);
   } finally {
     busy(false);
@@ -81,8 +88,12 @@ Fill every field. Appearance must be concrete and visual so an image generator c
     const { updates } = parseReply(await gemini(sys, ask(input), { temperature: 1 }));
     const done = updates.map(applyUpdate).filter(Boolean);
     if (!done.length) throw new Error('No characters came back — try again.');
+    if (state.sim && state.sim.enabled && typeof assignDefaultSchedule === 'function') {
+      state.npcs.forEach(assignDefaultSchedule);
+      resolveSchedules();
+    }
     byId('npcIdea').value = '';
-    save(); renderNpcs(); render();
+    save(); renderNpcs(); if (typeof renderSim === 'function') renderSim(); render();
     setStatus(`Created: ${done.map(d => d.name).join(', ')}`);
   } catch (e) {
     setStatus('⚠ ' + e.message);

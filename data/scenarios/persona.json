@@ -292,6 +292,40 @@
         "Confident Tokyo fashion model and fiercely loyal friend with bold style and an outspoken streak—quick to tease until heartfelt honesty leaves her blushing crimson."
       ],
       "status": "Wrapping a late-afternoon shoot in Shibuya."
+    },
+    "maya": {
+      "aliases": [
+        "Maya",
+        "Maya Amano"
+      ],
+      "color": "#ff9ec4",
+      "history": [
+        "Upbeat Sumaru City magazine reporter visiting Tokyo on an investigative feature, greeting every crisis with a bright smile and 'Let's positive thinking!'",
+        "Follows rumors of Cognitive Spillover straight into late-night lounges and attic interviews."
+      ],
+      "status": "Jotting interview notes in a Shibuya coffee shop."
+    },
+    "alice": {
+      "aliases": [
+        "Fiend Alice"
+      ],
+      "color": "#82b1ff",
+      "history": [
+        "Whimsical yet eerie Metaverse Fiend in a neat blue dress and wickedly innocent smile who drifted near Tokyo's Velvet anomalies.",
+        "Treats Cognitive Spillover like her favorite tea-party game and refuses to share attention."
+      ],
+      "status": "Humming playfully inside a shifting Velvet side-corridor."
+    },
+    "isabeau": {
+      "aliases": [
+        "Samurai Isabeau"
+      ],
+      "color": "#81b29a",
+      "history": [
+        "Principled Samurai from an Eastern realm drifting through Tokyo's Velvet distortions, carrying a katana on her hip and secretly hiding illustrated romance books in her coat.",
+        "Maintains strict chivalric dignity—turning bright crimson whenever caught reading or overwhelmed by spillover heat."
+      ],
+      "status": "Quietly browsing a Jinbocho secondhand bookstore."
     }
   }
 }

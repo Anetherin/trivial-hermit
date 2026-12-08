@@ -1,10 +1,10 @@
 /* ---------- Events ---------- */
-byId('tplHelp').textContent = 'Macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{lore}} {{summary}} {{recall}} {{npcs}} {{tagRules}}. {{recall}} holds matching notes from the memory vault (added after the summary if you leave it out). Keep {{tagRules}} somewhere, or dialogue colors, dossier updates and scene prompts stop working.';
+byId('tplHelp').textContent = 'Macros: {{narrator}} {{user}} {{userPersona}} {{style}} {{scenario}} {{lore}} {{sim}} {{summary}} {{recall}} {{npcs}} {{tagRules}}. {{sim}} holds Calendar Sim state when enabled; {{recall}} holds matching notes from the memory vault. Keep {{tagRules}} somewhere, or dialogue colors, dossier updates and scene prompts stop working.';
 
 byId('send').onclick = () => {
   const t = byId('input').value.trim();
   if (!t) return;
-  state.messages.forEach(m => delete m.prevNpcs);
+  state.messages.forEach(m => { delete m.prevNpcs; delete m.prevSim; });
   state.messages.push({ role: 'user', text: t });
   byId('input').value = '';
   save(); render(); reply();
@@ -113,7 +113,7 @@ byId('scenarioImportPack').onclick = async () => {
 
 byId('exportBtn').onclick = () => {
   const out = clone(state);
-  out.messages.forEach(m => delete m.prevNpcs);
+  out.messages.forEach(m => { delete m.prevNpcs; delete m.prevSim; });
   const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -125,14 +125,32 @@ byId('importFile').onchange = async e => {
   if (!f) return;
   try {
     state = migrate(JSON.parse(await f.text()));
-    save(); bindFields(); renderScenarios(true); renderLore(); renderNpcs(); renderVault(); render(); setStatus('Imported.');
+    if (typeof resolveSchedules === 'function') resolveSchedules();
+    save(); bindFields(); renderScenarios(true); renderLore(); renderNpcs(); renderVault(); if (typeof renderSim === 'function') renderSim(); render(); setStatus('Imported.');
   } catch (err) { setStatus('⚠ Import failed: ' + err.message); }
 };
 byId('newChat').onclick = () => {
   if (!confirm('Start a new chat? Messages, summary, memory vault and unpinned characters are cleared; setup, system prompt and pinned characters are kept.')) return;
   Object.assign(state, { messages: [], summary: '', summarizedUpTo: 0, vault: [], npcs: state.npcs.filter(n => n.pinned), lastScene: '' });
+  if (state.sim && state.sim.enabled) {
+    Object.assign(state.sim, {
+      day: 1,
+      periodIdx: 0,
+      locationId: state.sim.locations[0]?.id || '',
+      goalProgress: '',
+      clues: [],
+      rumors: [],
+      lastNightDay: 0,
+      lastToast: ''
+    });
+    state.npcs.forEach(n => {
+      const ns = typeof ensureNpcSim === 'function' ? ensureNpcSim(n) : (n.sim || blankNpcSim());
+      Object.assign(ns, { affinity: 0, trust: 0, tension: 0, mood: '', overrideLoc: '', overrideKey: '' });
+    });
+    if (typeof resolveSchedules === 'function') resolveSchedules();
+  }
   byId('scene').innerHTML = ''; byId('sceneWrap').hidden = true;
-  greet(); save(); bindFields(); renderNpcs(); renderVault(); render();
+  greet(); save(); bindFields(); renderNpcs(); renderVault(); if (typeof renderSim === 'function') renderSim(); render();
 };
 
 /* ---------- Hollowmere Nights import ---------- */
@@ -156,5 +174,7 @@ byId('lanternImport').onclick = () => {
 };
 
 /* ---------- Start ---------- */
-greet(); save(); bindFields(); renderScenarios(true); renderLore(); renderNpcs(); renderVault(); render();
+if (typeof initSimEvents === 'function') initSimEvents();
+if (typeof resolveSchedules === 'function') resolveSchedules();
+greet(); save(); bindFields(); renderScenarios(true); renderLore(); renderNpcs(); renderVault(); if (typeof renderSim === 'function') renderSim(); render();
 if (!apiKey) byId('openSettings').click();

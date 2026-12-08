@@ -31,7 +31,9 @@ function renderScenarios(syncSelect = false) {
   }
   const loreN = (sc.lore || []).length;
   const npcN = (sc.extraNpcs || []).length;
-  const parts = [sc.tagline, `${loreN} lore entr${loreN === 1 ? 'y' : 'ies'}`, `${npcN} starter NPC${npcN === 1 ? '' : 's'}`];
+  const parts = [sc.tagline];
+  if (sc.sim && sc.sim.enabled) parts.push(`Calendar Sim (${sc.sim.maxDays ? sc.sim.maxDays + 'd, ' : ''}${(sc.sim.locations || []).length} locations)`);
+  parts.push(`${loreN} lore entr${loreN === 1 ? 'y' : 'ies'}`, `${npcN} starter NPC${npcN === 1 ? '' : 's'}`);
   if (sc.pack) parts.push(`linked Lantern pack: ${sc.packLabel || sc.pack}`);
   byId('scenarioInfo').textContent = parts.filter(Boolean).join(' · ');
   const nativeWrap = byId('lanternNativeWrap');
@@ -67,6 +69,42 @@ function applyScenario(id) {
   state.lastScene = '';
   byId('scene').innerHTML = '';
   byId('sceneWrap').hidden = true;
+  if (sc.sim) {
+    const prevAuto = state.sim ? state.sim.autoNightSim : true;
+    const prevHints = state.sim ? state.sim.sceneHints : true;
+    state.sim = Object.assign(defaultSim(), { autoNightSim: prevAuto, sceneHints: prevHints }, clone(sc.sim), {
+      enabled: true,
+      day: Math.max(1, Number(sc.sim.day) || 1),
+      periodIdx: Math.max(0, Math.min(3, Number(sc.sim.periodIdx) || 0)),
+      goalTitle: lines(sc.sim.goalTitle),
+      goalProgress: lines(sc.sim.goalProgress),
+      locations: (sc.sim.locations || []).map((l, idx) => ({
+        id: String(l.id || ('loc-' + (idx + 1))).trim(),
+        name: String(l.name || 'Location').trim(),
+        desc: lines(l.desc),
+        dress: String(l.dress || '').trim(),
+        openPeriods: Array.isArray(l.openPeriods) && l.openPeriods.length ? l.openPeriods.map(Number) : [0, 1, 2, 3]
+      })),
+      bonds: (sc.sim.bonds || []).map(b => ({
+        a: String(b.a || '').trim(),
+        b: String(b.b || '').trim(),
+        kind: String(b.kind || 'bond').trim(),
+        score: Number(b.score) || 0,
+        note: String(b.note || '').trim()
+      })),
+      clues: (sc.sim.clues || []).map((c, idx) => ({
+        id: String(c.id || ('clue-' + (idx + 1))).trim(),
+        title: String(c.title || 'Lead').trim(),
+        detail: lines(c.detail),
+        status: c.status || 'lead',
+        dayFound: Number(c.dayFound) || 1,
+        suspect: String(c.suspect || '').trim()
+      })),
+      rumors: []
+    });
+  } else {
+    state.sim = defaultSim();
+  }
   state.npcs = [];
   for (const x of (sc.extraNpcs || [])) {
     const n = Object.assign(blankNpc(x.name), {
@@ -77,8 +115,14 @@ function applyScenario(id) {
       source: x.source || `scenario:${sc.id}:${x.key || x.name.toLowerCase()}`
     });
     FIELDS.forEach(f => { n[f] = lines(x[f]); });
+    if (x.sim) {
+      n.sim = Object.assign(blankNpcSim(), clone(x.sim));
+      if (x.sim.secret !== undefined) n.sim.secret = lines(x.sim.secret);
+      if (!Array.isArray(n.sim.schedule)) n.sim.schedule = ['', '', '', ''];
+    }
     state.npcs.push(n);
   }
+  if (state.sim.enabled && typeof ensureSimDefaults === 'function') ensureSimDefaults();
   greet();
   save();
   bindFields();
@@ -86,6 +130,7 @@ function applyScenario(id) {
   renderLore();
   renderNpcs();
   if (typeof renderVault === 'function') renderVault();
+  if (typeof renderSim === 'function') renderSim();
   render();
   setStatus(`Loaded "${sc.title}".${sc.pack ? ` Click "Import ${sc.packLabel || sc.pack} from Lantern" to add the full cast.` : ''}`);
 }

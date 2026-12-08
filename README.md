@@ -17,11 +17,12 @@ No Pages? `node tools/build.mjs` makes `dist/tavern-lite.html`, which you can pa
 | `markup.html`, `css/style.css` | page layout and styles |
 | `data/prompts.json` | default narration style, scene-prompt rules and system prompt (edit freely) |
 | `data/scenarios/` | starter scenario presets, lorebooks, starter NPCs, and native Lantern overrides (`index.json` + per-pack JSON) |
-| `js/core.js` | helpers, defaults, save/load, migrations (`v: 5`) |
+| `js/core.js` | helpers, defaults, save/load, migrations (`v: 6`) |
 | `js/gemini.js` | Gemini calls (`helper()` = the cheaper helper model, falls back to the main one) |
 | `js/memory.js` | memory vault: filed notes and keyword recall |
+| `js/sim.js` | opt-in Calendar & Life/Mystery Sim (schedules, nightly `helper()` drama, social web, clue board, AI world builder) |
 | `js/prompt.js` | character lookup, lorebook matching, colors, system prompt, tag rules |
-| `js/tags.js` | reading `<npc>`/`<scene>` tags out of replies |
+| `js/tags.js` | reading `<npc>`/`<scene>`/`<sim>` tags out of replies |
 | `js/images.js` | image prompts and the text-to-image plugin |
 | `js/chat.js` | replies, swipes, memory compaction, character generator |
 | `js/render.js` | drawing the chat, lorebook entries, and dossiers |
@@ -30,7 +31,10 @@ No Pages? `node tools/build.mjs` makes `dist/tavern-lite.html`, which you can pa
 | `js/main.js` | buttons and startup |
 
 ## Scenarios, Lorebook & Importing Hollowmere Nights guests
-Setup → **Scenarios** comes seeded with starter worlds (**Wuthering Waves**, **Pokémon — Tension Trainers**, **Fate**, **Persona**, **The Legend of Zelda**, **Fire Emblem**, **Xenoblade**, **Tales of**, and **Naruto After (Exam AU)**). Applying a scenario sets the premise, opening message, user persona, keyword-triggered **Lorebook** (`{{lore}}`), and starter NPCs, plus a one-click button to import the matching cast from Hollowmere Nights using native-world lore overrides.
+Setup → **Scenarios** comes seeded with starter worlds (**Wuthering Waves**, **Pokémon — Tension Trainers**, **Fate**, **Persona**, **The Legend of Zelda**, **Fire Emblem**, **Xenoblade**, **Tales of**, **Naruto After (Exam AU)**, **Solstice Isle — 14-Day Resort Mystery**, and **Aldercrest — 30-Day Arcane Academy**). Applying a scenario sets the premise, opening message, user persona, keyword-triggered **Lorebook** (`{{lore}}`), and starter NPCs, plus a one-click button to import the matching cast from Hollowmere Nights using native-world lore overrides.
+
+## Calendar & Life/Mystery Sim (opt-in)
+Setup → **Calendar & Life Sim** turns on the Day/Period/Location HUD bar (`Morning`, `Afternoon`, `Evening`, `Night`) and the **World** drawer (`Map`, `Social`, `Board`), or lets you generate an entire small-cast world, locations, schedules, social web, and mystery on the fly via **✨ Generate World & Cast**. Advancing through daytime blocks moves characters deterministically by schedule with zero API calls, while ending the night triggers one cheap `helper()` off-screen drama & rumor tick. Classic freeform Tavern-lite stays completely unchanged when disabled.
 
 ## Memory and the helper model
 - **Helper model** (Setup → Gemini API, default `gemini-flash-lite-latest`): writes summaries, memory notes and

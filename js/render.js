@@ -35,8 +35,10 @@ function render() {
       if (m.scene) ctrls += `<button data-pic="${i}" title="Draw this moment">🎨</button>`;
     }
     let html = `<div class="who"><span style="color:${colorFor(who)}">${escText(who)}${old ? ' · in summary' : ''}</span>${ctrls}<button data-edit="${i}">✎</button><button data-del="${i}">✕</button></div><div>${renderText(m)}</div>`;
-    const chips = (m.notes || []).map(x => `<span style="color:${colorFor(x.name)}">${escText(x.name)}</span> ${x.kind}`).join(' · ');
-    if (chips) html += `<div class="chips">📇 ${chips}</div>`;
+    const npcChips = (m.notes || []).filter(x => !x.sim).map(x => `<span style="color:${colorFor(x.name)}">${escText(x.name)}</span> ${escText(x.kind)}`).join(' · ');
+    const simChips = (m.notes || []).filter(x => x.sim).map(x => `<span style="color:${colorFor(x.name)}">${escText(x.name)}</span> ${escText(x.kind)}`).join(' · ');
+    if (npcChips) html += `<div class="chips">📇 ${npcChips}</div>`;
+    if (simChips) html += `<div class="chips">🗓 ${simChips}</div>`;
     d.innerHTML = html;
     log.append(d);
   });
@@ -90,17 +92,60 @@ function renderLore(openLast = false) {
 function renderNpcs() {
   const box = byId('npcList');
   box.innerHTML = '';
+  const simOn = !!(state.sim && state.sim.enabled);
+  const locOpts = simOn ? (state.sim.locations || []).map(l => `<option value="${esc(l.id)}">${escText(l.name)}</option>`).join('') : '';
   state.npcs.forEach((n, i) => {
     const d = document.createElement('div');
     d.className = 'npc';
     d.style.borderLeftColor = n.color;
     const pending = n.pending ? `<div class="pending"><b>Suggested update</b>${Object.entries(n.pending).map(([k, v]) => `<div><i>${esc(k)}:</i> ${escText(v)}</div>`).join('')}<div class="row" style="margin-top:6px"><button data-accept class="mini">Accept</button><button data-dismiss class="mini">Dismiss</button></div></div>` : '';
+    let simHtml = '';
+    if (simOn) {
+      const ns = typeof ensureNpcSim === 'function' ? ensureNpcSim(n) : (n.sim || blankNpcSim());
+      const schedHtml = locOpts ? `<div class="schedGrid">${PERIODS.map((p, pi) => `<div><label>${p}</label><select data-nsp="${pi}">${locOpts}</select></div>`).join('')}</div>` : '';
+      simHtml = `<details class="simNpcBox"><summary>Sim schedule, meters &amp; secret</summary>
+<div class="row" style="margin-top:6px">
+  <div><label>Affinity</label><input type="number" min="-50" max="100" data-nsf="affinity" value="${ns.affinity}"></div>
+  <div><label>Trust</label><input type="number" min="-50" max="100" data-nsf="trust" value="${ns.trust}"></div>
+  <div><label>Tension</label><input type="number" min="0" max="100" data-nsf="tension" value="${ns.tension}"></div>
+  <div><label>Mood</label><input data-nsf="mood" value="${esc(ns.mood)}"></div>
+</div>
+${schedHtml}
+<details class="simSecret"><summary>GM Secret (click to reveal)</summary><textarea data-nsf="secret" rows="2">${escText(ns.secret)}</textarea></details>
+</details>`;
+    }
     d.innerHTML = `<div class="row"><input type="color" data-f="color" value="${esc(n.color)}"><input data-f="name" value="${esc(n.name)}"><button data-rm class="mini">✕</button></div>
 <div class="row" style="margin-top:6px"><label class="inline"><input type="checkbox" data-f="pinned" ${n.pinned ? 'checked' : ''}> always in prompt</label><label class="inline"><input type="checkbox" data-f="locked" ${n.locked ? 'checked' : ''}> lock</label></div>
 <label>Aliases (comma-separated)</label><input data-f="aliases" value="${esc((n.aliases || []).join(', '))}">
 ${FIELDS.map(f => `<label>${cap(f)}</label><textarea data-f="${f}" rows="${f === 'history' ? 4 : 2}">${escText(n[f])}</textarea>`).join('')}
-${pending}`;
+${simHtml}${pending}`;
+    if (simOn) {
+      const ns = typeof ensureNpcSim === 'function' ? ensureNpcSim(n) : (n.sim || blankNpcSim());
+      for (let pi = 0; pi < 4; pi++) {
+        const sel = d.querySelector(`[data-nsp="${pi}"]`);
+        if (sel && ns.schedule[pi]) sel.value = ns.schedule[pi];
+      }
+    }
     const onEdit = e => {
+      const nsp = e.target.dataset.nsp;
+      if (nsp !== undefined) {
+        const ns = ensureNpcSim(n);
+        ns.schedule[Number(nsp)] = e.target.value;
+        if (typeof resolveSchedules === 'function') resolveSchedules();
+        save();
+        if (typeof renderSim === 'function') renderSim();
+        return;
+      }
+      const nsf = e.target.dataset.nsf;
+      if (nsf) {
+        const ns = ensureNpcSim(n);
+        if (nsf === 'affinity' || nsf === 'trust') ns[nsf] = Math.max(-50, Math.min(100, Math.round(Number(e.target.value) || 0)));
+        else if (nsf === 'tension') ns[nsf] = Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0)));
+        else ns[nsf] = e.target.value;
+        save();
+        if (typeof renderSim === 'function') renderSim();
+        return;
+      }
       const f = e.target.dataset.f;
       if (!f) return;
       n[f] = (f === 'locked' || f === 'pinned') ? e.target.checked

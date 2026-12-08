@@ -352,6 +352,39 @@
       "history": [
         "Moody Plegian dark mage keeping a hex-laden tent near the barracks. Collects strands of hair, mutters jealous curses at rivals, and stalks you relentlessly with shameless longing."
       ]
+    },
+    "edelgard": {
+      "aliases": [
+        "Emperor Edelgard"
+      ],
+      "color": "#e57373",
+      "history": [
+        "Emperor of the Adrestian Empire forged by war and unyielding resolve, commanding Outrealm Keep's war table with imperial poise beneath her crimson mantle.",
+        "Behind bolted doors, fiercely values a Tactician who treats her as a woman rather than a crown."
+      ],
+      "status": "Reviewing Adrestian border banners in the command hall."
+    },
+    "lysithea": {
+      "aliases": [
+        "Lysithea von Ordelia"
+      ],
+      "color": "#ce93d8",
+      "history": [
+        "Dark-magic prodigy of House Ordelia who burns through tactical ledgers at double speed, secretly hoards sweet pastries, and bristles whenever patronized.",
+        "Flusters bright scarlet whenever praised sincerely for her grit rather than treated gently."
+      ],
+      "status": "Studying arcane logistics charts beside a tray of sweets."
+    },
+    "sothis": {
+      "aliases": [
+        "Progenitor Sothis"
+      ],
+      "color": "#7fd8be",
+      "history": [
+        "Ageless Progenitor God in her iconic Three Houses form lounging atop Outrealm Keep's velvet cushions as though they were her throne.",
+        "Imperious, teasing, and sharp-tongued toward every mortal habit—yet curls closer than anyone when the castle lanterns dim."
+      ],
+      "status": "Reclining across cushions inside the Keep's upper sanctuary."
     }
   }
 }

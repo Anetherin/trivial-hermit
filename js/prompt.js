@@ -18,7 +18,9 @@ function matchesKey(haystack, key) {
 }
 function activeNpcs(msgs = state.messages) {
   const recent = msgs.slice(-8).map(m => m.text).join('\n');
-  return state.npcs.filter(n => n.pinned || [n.name, ...(n.aliases || [])].some(a => matchesKey(recent, a)));
+  return state.npcs.filter(n => n.pinned
+    || (state.sim && state.sim.enabled && state.sim.locationId && n.sim && n.sim.loc === state.sim.locationId)
+    || [n.name, ...(n.aliases || [])].some(a => matchesKey(recent, a)));
 }
 function activeLore(msgs = state.messages) {
   const recent = msgs.slice(-8).map(m => m.text).join('\n');
@@ -50,7 +52,24 @@ function tagRules() {
   if (c.npcTags) rules.push(`After the prose, whenever a character first appears or something about them meaningfully changes, add one dossier tag per character:
 ${npcFormat()}
 Include only the fields that are new or changed, each written in full (it replaces the old text). Never make tags for ${u}. For a new character, choose a color readable on a dark background and distinct from the known ones; never change an existing character's color.`);
-  if (c.sceneTags) rules.push(`End every reply with <scene>an image prompt showing the final moment of your reply</scene>. Rules for the scene prompt:\n${c.sceneRules || DEFAULT_SCENE_RULES}`);
+  if (c.sceneTags) {
+    let sceneRule = c.sceneRules || DEFAULT_SCENE_RULES;
+    if (state.sim && state.sim.enabled && state.sim.sceneHints) {
+      const p = currentPeriod();
+      const loc = currentLocation();
+      const hint = [
+        `${p} (${PERIOD_LIGHT[p]})`,
+        loc && `at ${loc.name}`,
+        loc && loc.dress && `typical attire: ${loc.dress} unless the prose describes different clothing or undress`
+      ].filter(Boolean).join(', ');
+      sceneRule += `\n- Reflect the current setting & time of day (${hint}).`;
+    }
+    rules.push(`End every reply with <scene>an image prompt showing the final moment of your reply</scene>. Rules for the scene prompt:\n${sceneRule}`);
+  }
+  if (state.sim && state.sim.enabled && typeof simTagRules === 'function') {
+    const sr = simTagRules();
+    if (sr) rules.push(sr);
+  }
   if (!rules.length) return '';
   return '## Output tags (required)\n' + rules.map((r, i) => `${i + 1}. ${r}`).join('\n');
 }
@@ -59,6 +78,7 @@ Include only the fields that are new or changed, each written in full (it replac
 function systemPrompt(msgs = state.messages) {
   const npcs = activeNpcs(msgs);
   const lore = activeLore(msgs);
+  const sim = typeof simPromptBlock === 'function' ? simPromptBlock(msgs) : '';
   const recall = recallBlock(msgs);
   const tpl = state.systemTemplate;
   const persona = [state.userDesc, state.userLook && `Appearance: ${state.userLook}`].filter(Boolean).join('\n');
@@ -68,7 +88,8 @@ function systemPrompt(msgs = state.messages) {
     userPersona: persona || '(not specified)',
     style: state.narrator.style || DEFAULT_STYLE,
     scenario: state.narrator.scenario || '(not specified)',
-    lore: lore.length ? lore.map(loreBlock).join('\n\n') : '(none active)',
+    lore: (lore.length ? lore.map(loreBlock).join('\n\n') : '(none active)') + (sim && !tpl.includes('{{sim}}') ? '\n\n' + sim : ''),
+    sim,
     summary: (state.summary || '(nothing yet — the story is just starting)') + (recall && !tpl.includes('{{recall}}') ? '\n\n' + recall : ''),
     recall,
     npcs: npcs.length ? npcs.map(npcBlock).join('\n\n') : '(none in the current scene)',

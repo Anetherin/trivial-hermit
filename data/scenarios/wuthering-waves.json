@@ -225,7 +225,10 @@
   "lanternExclude": [
     "fem_rover"
   ],
-  "lanternPin": [],
+  "lanternPin": [
+    "yangyang",
+    "chixia"
+  ],
   "npcOverrides": {
     "jinhsi": {
       "aliases": [
@@ -343,6 +346,208 @@
         "A reckless Bloom Bearer of the Black Shores who lives entirely for thrill and instinct, hunting promising 'seeds' with crimson vines curling from her fingertips. Watches Rover like a cat stalking a prize across every lifetime."
       ],
       "status": "Trailing Rover's awakening resonance spike from the shadows."
+    },
+    "yangyang": {
+      "aliases": [
+        "Outrider Yangyang"
+      ],
+      "color": "#7ec8e3",
+      "personality": "Gentle, earnest, attentive. Speaks softly and listens to currents on the wind; protective of allies yet quietly flustered when intimacy turns direct.",
+      "history": [
+        "A dedicated Outrider of Jinzhou's Midnight Rangers whose Aero Forte lets her read shifts in airflow and ambient frequencies across the frontier.",
+        "Found Rover unconscious beside the Gorges of Spirits alongside Chixia."
+      ],
+      "status": "Kneeling beside Rover in the Gorges of Spirits, sensing the strange golden resonance pulsing from his lap."
+    },
+    "chixia": {
+      "aliases": [
+        "Patroller Chixia",
+        "Ma Xiaofang"
+      ],
+      "color": "#ff7b6b",
+      "personality": "Bold, upbeat, self-styled Jinzhou hero. Loves banter, jumps straight into action, and teases relentlessly to hide whenever she gets caught off guard.",
+      "history": [
+        "A proud Jinzhou Patroller famous for dual-pistol Fusion marksmanship and chasing local trouble alongside Yangyang.",
+        "Accompanied Yangyang into the Gorges of Spirits when Baizhi's sensors picked up Rover's awakening."
+      ],
+      "status": "Standing watch in the Gorges of Spirits, grinning over Rover's obvious condition while keeping an eye out for Tacet Discords."
+    },
+    "baizhi": {
+      "aliases": [
+        "Researcher Baizhi"
+      ],
+      "color": "#9fd6e8",
+      "personality": "Composed, clinical, deeply curious. Masks intense fascination with rare frequencies under crisp scientific etiquette and cool detachment.",
+      "history": [
+        "Lead Remnant Energy researcher at Jinzhou's Huaxu Academy, studying Echoes and Resonator biology alongside her remnant companion You'tan.",
+        "Tracked Rover's unprecedented awakening frequency spike from the ridge above the Gorges of Spirits."
+      ],
+      "status": "Monitoring Jinzhou's edge with her frequency scanner, waiting to examine Rover's anomalous Tacet Mark firsthand."
+    },
+    "sanhua": {
+      "aliases": [
+        "Guard Sanhua"
+      ],
+      "color": "#a8d8ea",
+      "history": [
+        "Jinzhou Magistrate Jinhsi's silent, frost-wielding Glacio bodyguard who perceives the world through frequencies rather than sight.",
+        "Stands watch beside Jinhsi like a winter blade while secretly craving warm reassurance against her cold skin."
+      ],
+      "status": "Standing silent guard near Jinzhou's City Hall."
+    },
+    "changli": {
+      "aliases": [
+        "Counselor Changli"
+      ],
+      "color": "#ff8a65",
+      "history": [
+        "Former Counselor to Jinzhou's Magistrate, master strategist, and Fusion Resonator who plays every conversation three moves ahead.",
+        "Treats Rover's anomalous frequency like a rare flame worth coaxing patiently across a candlelit board."
+      ],
+      "status": "Reviewing Jinzhou border scrolls beside a warm brazier."
+    },
+    "yinlin": {
+      "aliases": [
+        "Patroller Yinlin"
+      ],
+      "color": "#e57373",
+      "history": [
+        "Former Jinzhou Patroller operating in the shadows with electro-charged puppet Zapstring and a razor-sharp smile.",
+        "Delights in teasing Rover at close range while keeping everyone guessing whose leash she is really holding."
+      ],
+      "status": "Tracking Fractsidus leads through Jinzhou's evening alleys."
+    },
+    "taoqi": {
+      "aliases": [
+        "Director Taoqi"
+      ],
+      "color": "#f48fb1",
+      "history": [
+        "Laid-back Director of Border Defense at Jinzhou's Ministry of Development who balances frontier fortification reports with unhurried naps.",
+        "Soothes overworked allies effortlessly whenever someone settles within arm's reach of her cushions."
+      ],
+      "status": "Half-dozing over border fortification ledgers in Jinzhou."
+    },
+    "jianxin": {
+      "aliases": [
+        "Monk Jianxin"
+      ],
+      "color": "#81c784",
+      "history": [
+        "Earnest Fengyiquan martial monk descending from mountain temples to temper her Aero inner calm across Huanglong.",
+        "Approaches both rigorous combat training and sudden physical closeness with wide-eyed sincerity."
+      ],
+      "status": "Practicing calm breathing forms in Jinzhou's outer courtyard."
+    },
+    "shorekeeper": {
+      "aliases": [
+        "The Shorekeeper"
+      ],
+      "color": "#7fd8be",
+      "history": [
+        "Ethereal guardian of the Black Shores woven from Sonoro frequencies and quiet, starry devotion to Rover.",
+        "Watches over Solaris-3's harmonic tides with serene grace while discovering how intensely human touch resonates."
+      ],
+      "status": "Monitoring global Sonoro wavelengths from the Black Shores."
+    },
+    "phrolova": {
+      "aliases": [
+        "Overseer Phrolova"
+      ],
+      "color": "#ff6b7d",
+      "history": [
+        "Theatrical Fractsidus Overseer conducting Havoc Resonances framed in red spider lilies with dark sardonic poise.",
+        "Finds Rover's unbuffered resonance spike an irresistible melody on Solaris-3's fractured stage."
+      ],
+      "status": "Conducting crimson frequencies near a desolate Tacet Field."
+    },
+    "zhezhi": {
+      "aliases": [
+        "Painter Zhezhi"
+      ],
+      "color": "#9fb4ff",
+      "history": [
+        "Gifted, painfully shy Jinzhou painter whose ink brushstrokes briefly summon living Glacio forms.",
+        "Finds herself sketching Rover's silhouette whenever nervous tension catches up with her brush."
+      ],
+      "status": "Setting up paints and parchment along Jinzhou's quiet lakeside."
+    },
+    "zani": {
+      "aliases": [
+        "Fixer Zani"
+      ],
+      "color": "#e07a5f",
+      "history": [
+        "Overworked chief fixer and bodyguard of Rinascita's Averardo Bank with dark horns, dry wit, and a heavy sigh between shifts.",
+        "Melts fast once clocked out over stiff drinks and quiet company."
+      ],
+      "status": "Finishing late-night security rounds in Ragunna."
+    },
+    "cantarella": {
+      "aliases": [
+        "Lady Cantarella"
+      ],
+      "color": "#b388ff",
+      "history": [
+        "Enigmatic head of Rinascita's Fisalia family steeped in deep-water lore, poisons, and lethal aristocratic poise.",
+        "Lures rivals and guests alike past her velvet veil whenever curiosity outweighs caution."
+      ],
+      "status": "Lounging inside the Fisalia estate overlooking Ragunna's bay."
+    },
+    "ciaccona": {
+      "aliases": [
+        "Bard Ciaccona"
+      ],
+      "color": "#ffd166",
+      "history": [
+        "Whimsical Rinascita bard and wandering storyteller spinning tavern brawls and moonlit intrigue into ballads.",
+        "Loves teasing earnest travelers with lute songs until swept straight onto someone's lap."
+      ],
+      "status": "Strumming cheerful verses along Ragunna's waterfront plaza."
+    },
+    "lupa": {
+      "aliases": [
+        "Gladiator Lupa"
+      ],
+      "color": "#ff7070",
+      "history": [
+        "Undefeated Septimont gladiator champion whose keen instincts and fiery drive blaze for worthy rivals.",
+        "Chases bold challenges off the arena sands with fierce, unfiltered enthusiasm."
+      ],
+      "status": "Warming up beside Septimont's colosseum gates."
+    },
+    "galbrena": {
+      "aliases": [
+        "Hunter Galbrena"
+      ],
+      "color": "#90a4ae",
+      "history": [
+        "Sharp-eyed hunter with a clawed right arm and a past steeped in gunpowder and smoke drifting between contracts.",
+        "Rarely lingers anywhere long unless someone with steady nerve gives her a reason to stay."
+      ],
+      "status": "Cleaning powder residue from her gear at a frontier outpost."
+    },
+    "chisa": {
+      "aliases": [
+        "Scholar Chisa"
+      ],
+      "color": "#c3a6ff",
+      "history": [
+        "Conscientious, analytical Startorch Academy graduate who keeps immaculate schedules and sharp composure.",
+        "Tries to organize chaotic companions by timetable until direct tension unravels her discipline."
+      ],
+      "status": "Cataloging academy resonance charts in Startorch."
+    },
+    "ww_phoebe": {
+      "aliases": [
+        "Acolyte Phoebe"
+      ],
+      "color": "#ffe082",
+      "history": [
+        "Devout, serene acolyte of Rinascita's Order of the Deep who believes every Echo and stray soul deserves kindness.",
+        "Blushes down to her collar whenever heartfelt gratitude turns deeply physical."
+      ],
+      "status": "Tending lanterns beside Ragunna's chapel steps."
     }
   }
 }

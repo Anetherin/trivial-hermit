@@ -43,14 +43,63 @@ const browser = await chromium.launch({ headless: true });
 const ctx = await browser.newContext();
 await ctx.addInitScript(() => { try { if (!localStorage.getItem('tl_key')) localStorage.setItem('tl_key', 'fake'); } catch (e) {} });
 const CALLS = []; /* every Gemini request: { model, system } */
+let SIM_CHAT_COUNT = 0;
 await ctx.route('https://generativelanguage.googleapis.com/**', r => {
   const model = (r.request().url().match(/models\/([^:?]+)/) || [])[1] || '';
+  const postRaw = r.request().postData() || '{}';
   let system = '';
-  try { system = JSON.parse(r.request().postData() || '{}').systemInstruction.parts[0].text; } catch (e) {}
+  try { system = JSON.parse(postRaw).systemInstruction.parts[0].text; } catch (e) {}
   CALLS.push({ model, system });
   let text = system.includes('<scene>') ? REPLY : REPLY.replace(/<scene>[\s\S]*?<\/scene>/, ''); /* like the model: a scene tag only when asked */
-  if (system.includes('<note>')) text = '<note>Corvin the smuggler offered passage to Eldmoor for the silver key.</note>\n<summary>MOCK SUMMARY</summary>';
-  else if (system.startsWith('Turn the latest moment')) text = 'Mara at the bar, lantern light';
+  if (system.includes('<note>')) {
+    text = '<note>Corvin the smuggler offered passage to Eldmoor for the silver key.</note>\n<summary>MOCK SUMMARY</summary>';
+  } else if (system.startsWith('Turn the latest moment')) {
+    text = 'Mara at the bar, lantern light';
+  } else if (system.startsWith('You simulate off-screen cast activity')) {
+    text = JSON.stringify({
+      beats: [{ text: 'Tamsin and Nadia traded hushed warnings near the dive pier.', involved: ['Tamsin Vance', 'Nadia Thorne'] }],
+      bonds: [{ a: 'Tamsin Vance', b: 'Nadia Thorne', kind: 'alliance', delta: 8, note: 'Shared lighthouse findings' }],
+      rels: [{ name: 'Seraphina Vale', mood: 'anxious', affinityDelta: 2, trustDelta: 0, tensionDelta: 6 }],
+      overrides: [{ name: 'Tamsin Vance', period: 'Morning', loc: 'courtyard' }],
+      clue: { title: 'Wax Candle Stub', status: 'lead', suspect: 'Ione Sterling', detail: 'Found near the study latch' },
+      goalProgress: 'Overnight sightings point toward the cliff path.'
+    });
+  } else if (system.startsWith('You design a complete Calendar')) {
+    const keepMode = /existing characters/i.test(postRaw);
+    text = JSON.stringify({
+      title: keepMode ? 'Mock Keep World' : 'Mock Frost Lodge',
+      narratorName: keepMode ? 'Mock Keep World' : 'Frost Lodge',
+      userName: 'You',
+      userDesc: 'Visiting investigator.',
+      userLook: 'coat and scarf',
+      style: 'Second person present tense.',
+      imageStyle: 'anime illustration',
+      scenario: 'Snowbound alpine lodge.',
+      greeting: 'Snow falls softly across the lodge lobby. <say who="' + (keepMode ? 'Elena Frost' : 'Elena Frost') + '">"Welcome inside."</say>',
+      goalTitle: 'Find the missing cipher',
+      goalProgress: 'Day 1 arrival.',
+      locations: [
+        { id: 'lobby', name: 'Timber Lobby', desc: 'Crackling hearth', dress: 'wool sweaters', openPeriods: [0, 1, 2, 3] },
+        { id: 'sauna', name: 'Cedar Sauna', desc: 'Warm steam', dress: 'towels', openPeriods: [0, 1, 2, 3] }
+      ],
+      lore: [{ title: 'Alpine Storm', keys: ['storm'], pinned: true, content: 'Roads are snowed in.' }],
+      npcs: keepMode
+        ? [{ name: 'Elena Frost', mood: 'curious', secret: 'Keep-mode secret', schedule: ['sauna', 'lobby', 'sauna', 'lobby'] }]
+        : [
+            { name: 'Elena Frost', aliases: ['Elena'], color: '#88ccff', appearance: 'tall, silver hair, usually wears a tailored wool coat', personality: 'poised', history: 'lodge keeper', status: 'by the hearth', mood: 'composed', secret: 'Elena hides the spare key', schedule: ['lobby', 'lobby', 'sauna', 'lobby'] },
+            { name: 'Rhea Solis', aliases: ['Rhea'], color: '#ff9ebb', appearance: 'warm eyes, auburn hair, usually wears a knit sweater', personality: 'playful', history: 'courier', status: 'resting', mood: 'restless', secret: 'Rhea burned the decoy envelope', schedule: ['sauna', 'lobby', 'lobby', 'sauna'] }
+          ],
+      bonds: keepMode ? [] : [{ a: 'Elena Frost', b: 'Rhea Solis', kind: 'suspicion', score: -15, note: 'Both eye the mailbag' }],
+      clues: [{ title: 'Torn Seal', status: 'lead', suspect: '', detail: 'Blue wax near the door' }]
+    });
+  } else if (system.includes('<sim>')) {
+    SIM_CHAT_COUNT++;
+    if (SIM_CHAT_COUNT === 2) {
+      text = 'A second version unfolds.\n<say who="Seraphina Vale">"Wait a moment."</say>\n<scene>Seraphina Vale by the fountain</scene>\n<sim>\nrel: Seraphina Vale | affinity:+12 | trust:+2 | tension:+4 | mood:flustered\nclue: Second Lead | status:lead | suspect:Ione Sterling | detail:Scented ink note\n</sim>';
+    } else {
+      text = 'The courtyard breeze shifts.\n<say who="Seraphina Vale">"Interesting."</say>\n<scene>Seraphina Vale beside the fountain</scene>\n<sim>\nrel: Seraphina Vale | affinity:+5 | trust:+4 | tension:+8 | mood:intrigued\nbond: Seraphina Vale | Nadia Thorne | kind:alliance | delta:+10 | note:Aligned on the courtyard lead\nclue: Saltwater Footprint | status:confirmed | suspect:Tamsin Vance | detail:Wet boot print by the fountain\ngoal: Leads narrowed to the pier and study wing.\nmove: Tamsin Vance | Stone Courtyard\n</sim>';
+    }
+  }
   r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }) });
 });
 await ctx.route(/^https:\/\/(?:penchant-lantern\.pages\.dev|anetherin\.github\.io\/penchant-lantern)\/data\/([\w\/-]+)\.json/, r => {
@@ -210,7 +259,7 @@ await guard('10 helper, vault, recall', async () => {
 
 await guard('11 wuthering-waves', async () => {
   const scIds = await page.evaluate(() => (window.TH_DATA?.scenarios || []).map(s => s.id));
-  check('11 TH_DATA.scenarios has all 9 scenarios', scIds.length === 9 && scIds.includes('wuthering-waves') && scIds.includes('pokemon'), JSON.stringify(scIds));
+  check('11 TH_DATA.scenarios has all 11 scenarios', scIds.length === 11 && scIds.includes('wuthering-waves') && scIds.includes('pokemon') && scIds.includes('solstice-isle') && scIds.includes('aether-academy'), JSON.stringify(scIds));
   await page.click('#openSettings');
   await page.selectOption('#scenarioSelect', 'wuthering-waves');
   await page.click('#scenarioApply');
@@ -224,12 +273,12 @@ await guard('11 wuthering-waves', async () => {
   check('11 lorebook injects pinned Tacet Mark lore and gates Rinascita by keyword',
     /Tacet Mark Overload/.test(promptBase) && !/Ragunna/.test(promptBase) && /Ragunna/.test(promptRin));
   await page.click('#scenarioImportPack');
-  await page.waitForFunction(() => state.npcs.length === 14, null, { timeout: 10000 });
+  await page.waitForFunction(() => state.npcs.length === 29, null, { timeout: 10000 });
   const s2 = await st();
   const fleur = s2.npcs.find(n => n.source === 'lantern:fleurdelys');
   const badRef = s2.npcs.filter(n => /Hollowmere|\bSam(?:'s)?\b/.test(`${n.history}\n${n.personality}`)).map(n => n.name);
-  check('11 WuWa pack imports 11 native NPCs (14 total), excludes fem_rover, scrubs Hollowmere & lantern halo',
-    s2.npcs.length === 14 && !s2.npcs.some(n => n.source === 'lantern:fem_rover') && badRef.length === 0 && !!fleur && !/lantern halo/i.test(fleur.appearance) && /tide-crest halo/i.test(fleur.appearance),
+  check('11 WuWa pack imports 29 native NPCs (excludes fem_rover), scrubs Hollowmere & lantern halo',
+    s2.npcs.length === 29 && !s2.npcs.some(n => n.source === 'lantern:fem_rover') && badRef.length === 0 && !!fleur && !/lantern halo/i.test(fleur.appearance) && /tide-crest halo/i.test(fleur.appearance),
     `npcs=${s2.npcs.length} badRef=${JSON.stringify(badRef)}`);
 });
 
@@ -269,10 +318,16 @@ await guard('13 lore-ui-and-migrate', async () => {
     systemTemplate: 'Intro\n## Scenario\n{{scenario}}\n## Story so far\n{{summary}}\n{{recall}}\n## Characters\n{{npcs}}',
     vault: [{ from: 0, to: 4, text: 'Kept note.' }]
   }));
-  check('13 migrate v3 & v4 -> v5 updates lanternUrl, adds {{lore}}, keeps vault, sets v=5',
-    mig3.v === 5 && mig3.cfg.lanternUrl === 'https:' + '/' + '/penchant-lantern.pages.dev/' && mig3.systemTemplate.includes('{{lore}}')
-    && mig4.v === 5 && mig4.systemTemplate.includes('{{lore}}') && mig4.systemTemplate.includes('{{recall}}') && mig4.vault.length === 1,
-    JSON.stringify({ v3: mig3.v, v4: mig4.v, vault: mig4.vault.length }));
+  const mig5 = await page.evaluate(() => migrate({
+    v: 5,
+    systemTemplate: 'Intro\n## World & Lore\n{{lore}}\n## Characters\n{{npcs}}',
+    vault: [{ from: 0, to: 2, text: 'V5 note.' }]
+  }));
+  check('13 migrate v3, v4, v5 -> v6 updates lanternUrl, adds {{lore}} & {{sim}}, keeps vault, sets v=6',
+    mig3.v === 6 && mig3.cfg.lanternUrl === 'https:' + '/' + '/penchant-lantern.pages.dev/' && mig3.systemTemplate.includes('{{lore}}') && mig3.systemTemplate.includes('{{sim}}')
+    && mig4.v === 6 && mig4.systemTemplate.includes('{{lore}}') && mig4.systemTemplate.includes('{{sim}}') && mig4.systemTemplate.includes('{{recall}}') && mig4.vault.length === 1
+    && mig5.v === 6 && mig5.systemTemplate.includes('{{sim}}') && mig5.sim.enabled === false,
+    JSON.stringify({ v3: mig3.v, v4: mig4.v, v5: mig5.v, vault: mig4.vault.length }));
   const beforeLore = (await st()).lore.length;
   await page.click('#addLore');
   await page.evaluate(() => {
@@ -295,9 +350,9 @@ await guard('14 batch2-scenarios', async () => {
   if (!(await page.locator('#drawer.open').count())) await page.click('#openSettings');
   const specs = [
     { id: 'fate', total: 5, pinned: 3, user: 'You', noAndroid: ['lantern:illyasviel'] },
-    { id: 'persona', total: 8, pinned: 3, user: 'You' },
+    { id: 'persona', total: 11, pinned: 3, user: 'You' },
     { id: 'zelda', total: 8, pinned: 4, user: 'Link' },
-    { id: 'fire-emblem', total: 13, pinned: 4, user: 'You' },
+    { id: 'fire-emblem', total: 16, pinned: 4, user: 'You' },
     { id: 'xenoblade', total: 9, pinned: 3, user: 'You', noAndroid: ['lantern:pyra', 'lantern:mythra', 'lantern:pneuma'] },
     { id: 'tales', total: 10, pinned: 3, user: 'You' }
   ];
@@ -354,6 +409,152 @@ await guard('15 naruto-after', async () => {
     JSON.stringify({ yuk: yuk?.history, maki: maki?.history, hib: hib?.history }));
 });
 
+await guard('16 calendar-sim', async () => {
+  if (!(await page.locator('#drawer.open').count())) await page.click('#openSettings');
+  await page.selectOption('#scenarioSelect', 'aether-academy');
+  await page.click('#scenarioApply');
+  const sac = await st();
+  check('16 aether-academy sets 30-day sim with 6 locations and 6 NPCs',
+    sac.sim.enabled === true && sac.sim.maxDays === 30 && sac.sim.locations.length === 6 && sac.npcs.length === 6,
+    `days=${sac.sim.maxDays} locs=${sac.sim.locations.length} npcs=${sac.npcs.length}`);
+
+  await page.selectOption('#scenarioSelect', 'solstice-isle');
+  await page.click('#scenarioApply');
+  await page.click('#closeSettings');
+  const s1 = await st();
+  const barVisible = await page.locator('#simBar').isVisible();
+  const prompt1 = await page.evaluate(() => systemPrompt());
+  check('16 solstice-isle enables sim, shows #simBar, seeds 6 locs / 6 NPCs / 5 bonds / 1 clue',
+    s1.sim.enabled === true && barVisible && s1.sim.locations.length === 6 && s1.npcs.length === 6 && s1.sim.bonds.length === 5 && s1.sim.clues.length === 1,
+    `locs=${s1.sim.locations.length} npcs=${s1.npcs.length} bonds=${s1.sim.bonds.length}`);
+  check('16 systemPrompt injects {{sim}} + present secrets and omits non-present dossiers',
+    prompt1.includes('## Calendar & World State')
+    && prompt1.includes('Seraphina Vale') && prompt1.includes('forged deeds')
+    && !prompt1.includes('### Ione Sterling') && !prompt1.includes('empty reserve bottle'));
+
+  SIM_CHAT_COUNT = 0;
+  await page.fill('#input', 'I inspect the fountain.');
+  await page.click('#send');
+  await page.waitForSelector('.msg:has-text("The courtyard breeze shifts.")', { timeout: 10000 });
+  const log1 = await page.locator('#log').innerText();
+  const s2 = await st();
+  const sera2 = s2.npcs.find(n => n.name === 'Seraphina Vale');
+  const tamsin2 = s2.npcs.find(n => n.name === 'Tamsin Vance');
+  const snBond = s2.sim.bonds.find(b => /Nadia/.test(b.a) && /Seraphina/.test(b.b));
+  check('16 <sim> reply strips tag from log, updates rel/bond/clue/goal/move',
+    !/<sim>|affinity:\+5/.test(log1)
+    && sera2.sim.affinity === 15 && sera2.sim.trust === 19 && sera2.sim.tension === 13 && sera2.sim.mood === 'intrigued'
+    && !!snBond && snBond.score === 10
+    && s2.sim.clues.some(c => c.title === 'Saltwater Footprint' && c.status === 'confirmed')
+    && /pier and study wing/.test(s2.sim.goalProgress)
+    && tamsin2.sim.loc === 'courtyard');
+
+  await page.click('#regen');
+  await page.waitForSelector('.msg:has-text("A second version unfolds.")', { timeout: 10000 });
+  const sSw2 = await st();
+  check('16 swipe 2 updates meters to +12 (affinity 22) and adds Second Lead',
+    sSw2.npcs.find(n => n.name === 'Seraphina Vale').sim.affinity === 22
+    && sSw2.sim.clues.some(c => c.title === 'Second Lead')
+    && !sSw2.sim.clues.some(c => c.title === 'Saltwater Footprint'));
+  await page.click('.msg:last-child [data-prev]');
+  const sBack = await st();
+  check('16 swipe prev rolls back sim to swipe 1 (affinity 15, Saltwater Footprint, no Second Lead)',
+    sBack.npcs.find(n => n.name === 'Seraphina Vale').sim.affinity === 15
+    && sBack.sim.clues.some(c => c.title === 'Saltwater Footprint')
+    && !sBack.sim.clues.some(c => c.title === 'Second Lead'));
+  await page.click('.msg:last-child [data-next]');
+  const sFwd = await st();
+  check('16 swipe next replays sim to swipe 2 (affinity 22, Second Lead)',
+    sFwd.npcs.find(n => n.name === 'Seraphina Vale').sim.affinity === 22
+    && sFwd.sim.clues.some(c => c.title === 'Second Lead'));
+
+  CALLS.length = 0;
+  await page.click('#simNext'); /* Afternoon */
+  const sAft = await st();
+  await page.click('#simNext'); /* Evening */
+  await page.click('#simNext'); /* Night */
+  const sNgt = await st();
+  check('16 Afternoon/Evening/Night advances use 0 API calls and move NPCs by schedule',
+    CALLS.length === 0
+    && sAft.sim.periodIdx === 1 && sAft.npcs.find(n => n.name === 'Maris Delacroix').sim.loc === 'courtyard'
+    && sNgt.sim.periodIdx === 3 && sNgt.npcs.find(n => n.name === 'Seraphina Vale').sim.loc === 'hot-springs',
+    `calls=${CALLS.length} aftLoc=${sAft.npcs.find(n => n.name === 'Maris Delacroix').sim.loc}`);
+
+  CALLS.length = 0;
+  await page.click('#simNext'); /* Night -> Day 2 Morning */
+  await page.waitForFunction(() => state.sim.day === 2 && state.sim.lastNightDay === 2, null, { timeout: 10000 });
+  const sD2 = await st();
+  const toastVis = await page.locator('#simToast').isVisible();
+  check('16 Night -> Day 2 triggers 1 helper() night sim, adds rumor & clue, shows toast, applies override',
+    CALLS.length === 1 && CALLS[0].model === 'gemini-flash-lite-latest'
+    && sD2.sim.day === 2 && sD2.sim.periodIdx === 0
+    && sD2.sim.rumors.length === 1 && toastVis
+    && sD2.sim.clues.some(c => c.title === 'Wax Candle Stub')
+    && sD2.npcs.find(n => n.name === 'Tamsin Vance').sim.loc === 'courtyard',
+    JSON.stringify({ calls: CALLS.map(c => c.model), rumors: sD2.sim.rumors.length, toastVis }));
+
+  const scenes = await page.evaluate(() => ({
+    autoDress: expandScene('Seraphina Vale near the hibiscus fountain'),
+    explicitAttire: expandScene('Seraphina Vale wearing a silk robe by candlelight')
+  }));
+  check('16 expandScene injects attire/lighting when absent and strips default outfit when explicit',
+    /wearing breezy resort linen/.test(scenes.autoDress) && /crisp morning sunlight/.test(scenes.autoDress)
+    && !/usually wears|breezy resort linen|morning sunlight/.test(scenes.explicitAttire) && /silk robe/.test(scenes.explicitAttire),
+    JSON.stringify(scenes));
+
+  await page.click('#simOpenPanel');
+  await page.waitForSelector('#simPanel.open', { timeout: 5000 });
+  const mapCount = await page.locator('#simPanelBody .locCard').count();
+  await page.click('#simPanel [data-simtab="social"]');
+  const socialCards = await page.locator('#simPanelBody .simCard').count();
+  const openSecrets = await page.locator('#simPanelBody .simSecret[open]').count();
+  await page.click('#simPanel [data-simtab="board"]');
+  const clueTitles = await page.locator('#simPanelBody [data-cf="title"]').evaluateAll(els => els.map(e => e.value));
+  const boardText = await page.locator('#simPanelBody').innerText();
+  await page.click('#simPanel [data-simtab="map"]');
+  CALLS.length = 0;
+  await page.click('#simPanelBody [data-move="palm-cove"]');
+  const sMoved = await st();
+  const msgBeforeTravel = sMoved.messages.length;
+  await page.click('#simOpenPanel');
+  await page.click('#simPanelBody [data-travel="courtyard"]');
+  await page.waitForFunction(n => !document.getElementById('send').disabled && state.messages.length >= n, msgBeforeTravel + 2, { timeout: 10000 });
+  const sTraveled = await st();
+  check('16 World panel Map/Social(secrets collapsed)/Board + silent Move + Go & narrate work',
+    mapCount === 6 && socialCards === 6 && openSecrets === 0
+    && clueTitles.includes('Wax Candle Stub') && /Tamsin and Nadia/.test(boardText)
+    && sMoved.sim.locationId === 'palm-cove' && sTraveled.sim.locationId === 'courtyard' && CALLS.length === 1,
+    JSON.stringify({ mapCount, socialCards, openSecrets, clueTitles, calls: CALLS.length, moved: sMoved.sim.locationId, traveled: sTraveled.sim.locationId }));
+
+  await page.click('#openSettings');
+  await page.fill('#simGenIdea', 'Snowbound lodge cipher mystery');
+  await page.click('#simGenBtn');
+  await page.waitForFunction(() => state.narrator.name === 'Frost Lodge', null, { timeout: 10000 });
+  await page.reload();
+  await page.waitForSelector('#app');
+  await page.waitForFunction(() => typeof state !== 'undefined');
+  const sGen = await st();
+  check('16 AI World Generator creates fresh cast/locations and persists across reload',
+    sGen.sim.enabled === true && sGen.narrator.name === 'Frost Lodge' && sGen.sim.locations.length === 2 && sGen.npcs.length === 2 && sGen.npcs[0].name === 'Elena Frost',
+    `world=${sGen.narrator.name} npcs=${sGen.npcs.length}`);
+
+  await page.click('#openSettings');
+  await page.check('#simGenKeep');
+  await page.click('#simGenBtn');
+  await page.waitForFunction(() => state.narrator.name === 'Mock Keep World', null, { timeout: 10000 });
+  const sKeep = await st();
+  check('16 AI World Generator keep-cast mode preserves existing cast & updates schedules',
+    sKeep.narrator.name === 'Mock Keep World' && sKeep.npcs.length === 2 && sKeep.npcs[0].sim.secret === 'Keep-mode secret');
+
+  if (!(await page.locator('#drawer.open').count())) await page.click('#openSettings');
+  await page.uncheck('#simToggle');
+  await page.click('#closeSettings');
+  const offPrompt = await page.evaluate(() => systemPrompt());
+  const barHidden = await page.locator('#simBar').isHidden();
+  check('16 disabling Calendar Sim hides #simBar and omits {{sim}} & <sim> from prompt',
+    barHidden && !offPrompt.includes('## Calendar & World State') && !offPrompt.includes('<sim>'));
+});
+
 await guard('8 dist', async () => {
   execFileSync('node', [path.join(root, 'tools/build.mjs')], { stdio: 'pipe' });
   const html = fs.readFileSync(path.join(root, 'dist/tavern-lite.html'), 'utf8');
@@ -372,8 +573,8 @@ await guard('8 dist', async () => {
   await p2.click('#send');
   await p2.waitForSelector('.msg:has-text("Hello.")', { timeout: 10000 });
   const log = await p2.locator('#log').innerText();
-  const expectedSc = ['wuthering-waves', 'pokemon', 'fate', 'persona', 'zelda', 'fire-emblem', 'xenoblade', 'tales', 'naruto-after'];
-  check('8 dist: loads all 9 scenarios, chat works, tags hidden, no errors', distSc.length === 9 && expectedSc.every(id => distSc.includes(id)) && !/Mara at the bar|appearance: tall/.test(log) && errors.length === n0, JSON.stringify(distSc));
+  const expectedSc = ['wuthering-waves', 'pokemon', 'fate', 'persona', 'zelda', 'fire-emblem', 'xenoblade', 'tales', 'naruto-after', 'solstice-isle', 'aether-academy'];
+  check('8 dist: loads all 11 scenarios, chat works, tags hidden, no errors', distSc.length === 11 && expectedSc.every(id => distSc.includes(id)) && !/Mara at the bar|appearance: tall/.test(log) && errors.length === n0, JSON.stringify(distSc));
 });
 
 if (errors.length) errors.forEach(e => console.log('  ' + e));

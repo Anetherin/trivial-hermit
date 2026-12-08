@@ -233,7 +233,12 @@ function importLantern(keys, pinned, opts = {}) {
       done.push(`${n.name} updated`);
     }
   }
+  if (state.sim && state.sim.enabled && typeof ensureNpcSim === 'function') {
+    state.npcs.forEach(n => { ensureNpcSim(n); assignDefaultSchedule(n); });
+    resolveSchedules();
+  }
   save(); renderNpcs(); render(); renderLantern();
+  if (typeof renderSim === 'function') renderSim();
   if (!opts.quiet) setStatus(done.length ? done.join(' · ') : 'Nothing picked.');
   return counts;
 }

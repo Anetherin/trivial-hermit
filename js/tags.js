@@ -5,6 +5,7 @@ function attr(attrs, name) {
 }
 function parseReply(raw) {
   const updates = [];
+  const simUpdates = [];
   let scene = '';
   let text = raw.replace(/<npc\b([^>]*)>([\s\S]*?)<\/npc>/gi, (_, attrs, body) => {
     const u = { name: attr(attrs, 'name'), aliases: attr(attrs, 'aliases'), color: attr(attrs, 'color'), fields: {} };
@@ -17,9 +18,13 @@ function parseReply(raw) {
     updates.push(u);
     return '';
   });
+  text = text.replace(/<sim>([\s\S]*?)<\/sim>/gi, (_, body) => {
+    if (typeof parseSimBody === 'function') simUpdates.push(...parseSimBody(body));
+    return '';
+  });
   text = text.replace(/<scene>([\s\S]*?)<\/scene>/gi, (_, s) => { scene = s.trim(); return ''; });
-  text = text.replace(/<\/?(npc|scene)\b[^>]*>/gi, '').trim();
-  return { text, updates, scene };
+  text = text.replace(/<\/?(npc|scene|sim)\b[^>]*>/gi, '').trim();
+  return { text, updates, scene, simUpdates };
 }
 
 function applyUpdate(u) {
@@ -48,14 +53,31 @@ function applyUpdate(u) {
 /* ---------- Image prompts: fill each named character's looks in ---------- */
 function expandScene(scene) {
   let out = String(scene || '');
+  const simHints = !!(state.sim && state.sim.enabled && state.sim.sceneHints);
+  const loc = simHints && typeof currentLocation === 'function' ? currentLocation() : null;
+  const hasAttire = simHints && /\b(wearing|dressed|bikini|swimsuit|swimwear|towel|robe|yukata|kimono|pajama|lingerie|underwear|nude|naked|topless|undressed|unclothed|bare|gown|suit|uniform|apron)\b/i.test(out);
   const people = [{ names: [state.userName], look: state.userLook }, ...state.npcs.map(n => ({ names: [n.name, ...(n.aliases || [])], look: n.appearance }))];
   for (const p of people) {
-    const look = String(p.look || '').trim().replace(/\s+/g, ' ').slice(0, 400);
+    let look = String(p.look || '').trim().replace(/\s+/g, ' ').slice(0, 400);
+    if (!look) continue;
+    if (simHints) {
+      if (hasAttire) {
+        look = look.replace(/,?\s*usually wears .*$/i, '').trim();
+      } else if (loc && loc.dress) {
+        if (/usually wears .*$/i.test(look)) look = look.replace(/usually wears .*$/i, `wearing ${loc.dress}`);
+        else look += `, wearing ${loc.dress}`;
+      }
+    }
     if (!look) continue;
     for (const nm of p.names.filter(Boolean)) {
       const re = new RegExp('\\b' + escapeRe(nm) + '\\b', 'i');
       if (re.test(out)) { out = out.replace(re, m => `${m} (${look})`); break; }
     }
+  }
+  if (simHints && out.trim()) {
+    const hasLight = /\b(morning|afternoon|sunset|golden[- ]hour|evening|night|moonlight|dusk|dawn|twilight|lantern|candlelight|sunlight)\b/i.test(out);
+    const light = typeof currentPeriod === 'function' ? PERIOD_LIGHT[currentPeriod()] : '';
+    if (!hasLight && light) out += `, ${light}`;
   }
   return out;
 }

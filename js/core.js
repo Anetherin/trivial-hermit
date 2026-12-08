@@ -5,6 +5,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clone = x => JSON.parse(JSON.stringify(x));
 const KEY_STORE = 'tl_key', STATE_STORE = 'tl_state';
 const FIELDS = ['appearance', 'personality', 'history', 'status'];
+const PERIODS = ['Morning', 'Afternoon', 'Evening', 'Night'];
+const PERIOD_LIGHT = {
+  Morning: 'crisp morning sunlight, soft golden shadows',
+  Afternoon: 'bright afternoon light, clear atmosphere',
+  Evening: 'golden-hour sunset lighting, warm amber glow',
+  Night: 'nighttime lighting, soft lamps and moonlight'
+};
 const PALETTE = ['#e07a5f', '#81b29a', '#f2cc8f', '#9fb4ff', '#d291bc', '#6ec6ca', '#c3a6ff', '#f4a259', '#a3c94f', '#ffd166', '#7fd8be', '#ff9e7d'];
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -16,8 +23,31 @@ const DEFAULT_STYLE = lines(TXT.style);
 const DEFAULT_SCENE_RULES = lines(TXT.sceneRules);
 const DEFAULT_TEMPLATE = lines(TXT.systemTemplate);
 
+function defaultSim() {
+  return {
+    enabled: false,
+    day: 1,
+    maxDays: 14,
+    periodIdx: 0,
+    locationId: '',
+    goalTitle: '',
+    goalProgress: '',
+    locations: [],    /* [{ id, name, desc, dress, openPeriods: [0,1,2,3] }] */
+    bonds: [],        /* [{ a, b, kind, score, note }] score -100..100 */
+    clues: [],        /* [{ id, title, detail, status: 'lead'|'confirmed'|'solved', dayFound, suspect }] */
+    rumors: [],       /* [{ day, period, text, involved: [] }] */
+    lastNightDay: 0,
+    lastToast: '',
+    autoNightSim: true,
+    sceneHints: true
+  };
+}
+function blankNpcSim() {
+  return { affinity: 0, trust: 0, tension: 0, mood: '', secret: '', schedule: ['', '', '', ''], loc: '', overrideLoc: '', overrideKey: '' };
+}
+
 const defaults = () => ({
-  v: 5,
+  v: 6,
   model: 'gemini-flash-latest',
   helperModel: 'gemini-flash-lite-latest', /* summaries, memory notes, image prompt rewrites; blank = the main model */
   scenarioId: '',
@@ -26,6 +56,7 @@ const defaults = () => ({
   imageStyle: 'anime illustration, detailed, soft lighting',
   systemTemplate: DEFAULT_TEMPLATE,
   lore: [],
+  sim: defaultSim(),
   messages: [], summary: '', summarizedUpTo: 0, vault: [],
   npcs: [], lastScene: '',
   cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, autoImage: false, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
@@ -42,7 +73,7 @@ function nextColor(s = state) {
   return PALETTE.find(c => !used.has(c)) || PALETTE[s.npcs.length % PALETTE.length];
 }
 function blankNpc(name) {
-  const n = { name: name || 'New character', aliases: [], color: '', pinned: false, locked: false, pending: null };
+  const n = { name: name || 'New character', aliases: [], color: '', pinned: false, locked: false, pending: null, sim: blankNpcSim() };
   FIELDS.forEach(f => n[f] = '');
   return n;
 }
@@ -50,7 +81,7 @@ function blankLore(title) {
   return { title: title || 'New entry', keys: [], pinned: false, enabled: true, content: '' };
 }
 function swipeOf(m) {
-  return { text: m.text || '', notes: m.notes || [], scene: m.scene || '', updates: [] };
+  return { text: m.text || '', notes: m.notes || [], scene: m.scene || '', updates: [], simUpdates: [] };
 }
 
 function migrate(raw) {
@@ -72,6 +103,9 @@ function migrate(raw) {
   if (raw && raw.v && raw.v < 5 && !String(s.systemTemplate).includes('{{lore}}') && String(s.systemTemplate).includes('{{scenario}}')) {
     s.systemTemplate = String(s.systemTemplate).replace('{{scenario}}', '{{scenario}}\n\n## World & Lore\n{{lore}}');
   }
+  if (raw && raw.v && raw.v < 6 && !String(s.systemTemplate).includes('{{sim}}') && String(s.systemTemplate).includes('{{lore}}')) {
+    s.systemTemplate = String(s.systemTemplate).replace('{{lore}}', '{{lore}}\n\n{{sim}}');
+  }
   s.scenarioId = String(s.scenarioId || '');
   s.lore = (s.lore || []).map(e => ({
     title: e.title || 'Untitled',
@@ -80,21 +114,81 @@ function migrate(raw) {
     enabled: e.enabled !== false,
     content: lines(e.content)
   }));
+  const simDef = defaultSim();
+  const rawSim = (raw && raw.sim && typeof raw.sim === 'object') ? raw.sim : {};
+  const sim = Object.assign(simDef, rawSim);
+  sim.enabled = !!sim.enabled;
+  sim.day = Math.max(1, Math.round(Number(sim.day) || 1));
+  sim.maxDays = sim.maxDays == null ? 14 : Math.max(0, Math.round(Number(sim.maxDays) || 0));
+  sim.periodIdx = Math.max(0, Math.min(3, Math.round(Number(sim.periodIdx) || 0)));
+  sim.locationId = String(sim.locationId || '');
+  sim.goalTitle = lines(sim.goalTitle);
+  sim.goalProgress = lines(sim.goalProgress);
+  sim.locations = Array.isArray(sim.locations) ? sim.locations.filter(Boolean).map((l, i) => ({
+    id: String(l.id || ('loc-' + (i + 1))).trim(),
+    name: String(l.name || 'Location').trim(),
+    desc: lines(l.desc),
+    dress: String(l.dress || '').trim(),
+    openPeriods: Array.isArray(l.openPeriods) && l.openPeriods.length
+      ? l.openPeriods.map(Number).filter(p => p >= 0 && p <= 3)
+      : [0, 1, 2, 3]
+  })) : [];
+  sim.bonds = Array.isArray(sim.bonds) ? sim.bonds.filter(b => b && b.a && b.b).map(b => ({
+    a: String(b.a).trim(),
+    b: String(b.b).trim(),
+    kind: String(b.kind || 'bond').trim(),
+    score: Math.max(-100, Math.min(100, Math.round(Number(b.score) || 0))),
+    note: String(b.note || '').trim()
+  })) : [];
+  sim.clues = Array.isArray(sim.clues) ? sim.clues.filter(c => c && c.title).map((c, i) => ({
+    id: String(c.id || ('clue-' + (i + 1))).trim(),
+    title: String(c.title).trim(),
+    detail: lines(c.detail),
+    status: ['lead', 'confirmed', 'solved'].includes(c.status) ? c.status : 'lead',
+    dayFound: Math.max(1, Math.round(Number(c.dayFound) || 1)),
+    suspect: String(c.suspect || '').trim()
+  })) : [];
+  sim.rumors = Array.isArray(sim.rumors) ? sim.rumors.filter(r => r && r.text).map(r => ({
+    day: Math.max(1, Math.round(Number(r.day) || 1)),
+    period: String(r.period || 'Night'),
+    text: String(r.text).trim(),
+    involved: Array.isArray(r.involved) ? r.involved.map(x => String(x).trim()).filter(Boolean) : []
+  })) : [];
+  sim.lastNightDay = Math.max(0, Math.round(Number(sim.lastNightDay) || 0));
+  sim.lastToast = String(sim.lastToast || '');
+  sim.autoNightSim = rawSim.autoNightSim !== false;
+  sim.sceneHints = rawSim.sceneHints !== false;
+  s.sim = sim;
+
   s.npcs = (s.npcs || []).map(n => {
     const o = Object.assign(blankNpc(n.name || 'Unnamed'), { aliases: n.aliases || [], color: validColor(n.color), pinned: !!n.pinned, locked: !!n.locked, pending: n.pending || null });
     if (n.source) o.source = n.source; /* e.g. 'lantern:hinata' for characters imported from Hollowmere Nights */
     FIELDS.forEach(f => o[f] = n[f] || '');
     if (n.notes && !o.history) o.history = n.notes;
+    const ns = (n.sim && typeof n.sim === 'object') ? n.sim : {};
+    const nsim = Object.assign(blankNpcSim(), ns);
+    nsim.affinity = Math.max(-50, Math.min(100, Math.round(Number(nsim.affinity) || 0)));
+    nsim.trust = Math.max(-50, Math.min(100, Math.round(Number(nsim.trust) || 0)));
+    nsim.tension = Math.max(0, Math.min(100, Math.round(Number(nsim.tension) || 0)));
+    nsim.mood = String(nsim.mood || '').trim();
+    nsim.secret = lines(nsim.secret);
+    const sched = Array.isArray(nsim.schedule) ? nsim.schedule : [];
+    nsim.schedule = [0, 1, 2, 3].map(idx => String(sched[idx] || '').trim());
+    nsim.loc = String(nsim.loc || '').trim();
+    nsim.overrideLoc = String(nsim.overrideLoc || '').trim();
+    nsim.overrideKey = String(nsim.overrideKey || '').trim();
+    o.sim = nsim;
     return o;
   });
   s.npcs.forEach(n => { if (!n.color) n.color = nextColor(s); });
   s.messages = (s.messages || []).map(m => {
     if (m.role === 'model' && !m.swipes) { m.swipes = [swipeOf(m)]; m.swipeIdx = 0; }
+    if (m.role === 'model' && m.swipes) m.swipes.forEach(sw => { if (!sw.simUpdates) sw.simUpdates = []; });
     return m;
   });
   delete s.cfg.sceneBy; delete s.cfg.sceneEvery; /* briefly had helper-written image prompts */
   s.vault = Array.isArray(s.vault) ? s.vault.filter(v => v && v.text) : [];
-  s.v = 5;
+  s.v = 6;
   return s;
 }
 
@@ -108,7 +202,7 @@ function save() {
   catch (e) { setStatus('Could not save — browser storage is blocked. Use Export.'); }
 }
 function setStatus(t) { byId('status').textContent = t; }
-function busy(b) { ['send', 'regen', 'imgGen', 'imgRewrite', 'compactNow', 'genNpc'].forEach(id => byId(id).disabled = b); }
+function busy(b) { ['send', 'regen', 'imgGen', 'imgRewrite', 'compactNow', 'genNpc', 'simNext', 'simRunNight', 'simGenBtn'].forEach(id => { const el = byId(id); if (el) el.disabled = b; }); }
 function escText(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function esc(s) { return escText(s).split(QUOTE).join('&quot;'); }
 const ask = text => [{ role: 'user', parts: [{ text }] }];

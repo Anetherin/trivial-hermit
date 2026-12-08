@@ -1,5 +1,17 @@
 <div id="app">
   <header><h1 id="title">Tavern-lite</h1><button id="openSettings">⚙ Setup</button></header>
+  <div id="simBar" class="simbar" hidden>
+    <span id="simDayBadge" class="simBadge">Day 1 · Morning</span>
+    <select id="simLocSelect" title="Current location"></select>
+    <span id="simHere" class="simHere"></span>
+    <button id="simNext" class="mini">⏭ Next</button>
+    <button id="simOpenPanel" class="mini">🗺 World</button>
+  </div>
+  <div id="simToast" class="simtoast" hidden>
+    <span id="simToastText"></span>
+    <button id="simToastOpen" class="mini">Board</button>
+    <button id="simToastClose" class="mini">✕</button>
+  </div>
   <details id="sceneWrap" open hidden>
     <summary>Scene images</summary>
     <div id="scene"></div>
@@ -48,6 +60,31 @@
         <button id="scenarioImportPack" hidden>Import pack from Lantern</button>
       </div>
       <div id="scenarioInfo" class="hint" style="margin-top:6px"></div>
+    </div>
+
+    <h2>Calendar &amp; Life Sim</h2>
+    <div class="hint">Opt-in day/time-block schedule sim with locations, NPC-to-NPC social web, clue board, and once-per-night off-screen events. Leave unchecked for classic freeform chat.</div>
+    <label class="inline" style="margin-top:6px"><input type="checkbox" id="simToggle"> Enable Calendar &amp; Life Sim HUD</label>
+    <div id="simDrawerOpts" hidden>
+      <div class="row" style="margin-top:6px">
+        <div><label>Total days (0 = open-ended)</label><input type="number" id="simMaxDays" min="0" max="365" value="14"></div>
+        <div style="flex:2"><label>Main goal / mystery</label><input id="simGoalInput" placeholder="Optional overarching mystery or deadline"></div>
+      </div>
+      <label class="inline" style="margin-top:6px"><input type="checkbox" id="simAutoNight"> Simulate off-screen cast drama once per night (helper model)</label>
+      <label class="inline" style="margin-top:6px"><input type="checkbox" id="simSceneHints"> Inject time-of-day lighting &amp; location attire hints into scene prompts</label>
+    </div>
+    <div class="genbox">
+      <label style="margin-top:0">✨ Generate Calendar Sim on the fly</label>
+      <textarea id="simGenIdea" rows="2" placeholder="e.g. a 10-day snowbound alpine lodge where a courier's cipher went missing"></textarea>
+      <div class="row" style="margin-top:6px">
+        <div><label>Theme</label><select id="simGenTheme"><option value="mystery">Mystery &amp; Intrigue</option><option value="resort">Island / Resort</option><option value="academy">Arcane / Academy</option><option value="sandbox">Open Slice-of-Life</option></select></div>
+        <div><label>Days</label><input type="number" id="simGenDays" min="0" max="365" value="14"></div>
+        <div><label>Cast size</label><input type="number" id="simGenCount" min="3" max="12" value="6"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="inline"><input type="checkbox" id="simGenKeep"> keep current characters &amp; build world around them</label>
+        <button id="simGenBtn" class="primary">✨ Generate World &amp; Cast</button>
+      </div>
     </div>
 
     <h2>You</h2>
@@ -151,5 +188,20 @@
       <input type="file" id="importFile" accept=".json">
       <button id="newChat">New chat</button>
     </div>
+  </section>
+</div>
+
+<div id="simPanel">
+  <section>
+    <div class="row">
+      <h2 style="margin:0;flex:1" id="simPanelTitle">World &amp; Calendar</h2>
+      <button id="simClosePanel" class="mini">Close</button>
+    </div>
+    <div class="simTabs">
+      <button data-simtab="map" class="active">🗺 Map</button>
+      <button data-simtab="social">💞 Social</button>
+      <button data-simtab="board">🔍 Board</button>
+    </div>
+    <div id="simPanelBody"></div>
   </section>
 </div>

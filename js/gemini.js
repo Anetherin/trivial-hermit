@@ -1,10 +1,12 @@
 /* ---------- Gemini ---------- */
-async function gemini(system, contents, { temperature = 0.9, model: useModel } = {}) {
+async function gemini(system, contents, { temperature = 0.9, model: useModel, json = false } = {}) {
   if (!apiKey) throw new Error('Add your Gemini API key in Setup.');
   let model = String(useModel || state.model).trim();
   if (model.startsWith('models/')) model = model.slice(7);
   const url = API_BASE + '/' + model + ':generateContent';
-  const body = { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature } };
+  const generationConfig = { temperature };
+  if (json) generationConfig.responseMimeType = 'application/json';
+  const body = { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig };
   for (let attempt = 0; attempt < 4; attempt++) {
     let res;
     try {

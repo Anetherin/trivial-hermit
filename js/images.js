@@ -19,7 +19,13 @@ function drawImages(p) {
 /* An image prompt for the latest moment, written by the helper model (the ✨ Rewrite button). */
 async function scenePromptFor(msgs = state.messages) {
   const present = activeNpcs(msgs).map(n => n.name).concat(state.userName).join(', ');
-  const sys = `Turn the latest moment of a story into one image prompt. Characters who may be in frame: ${present}.\n${state.cfg.sceneRules || DEFAULT_SCENE_RULES}\nOutput only the prompt.`;
+  let extra = '';
+  if (state.sim && state.sim.enabled && state.sim.sceneHints) {
+    const p = currentPeriod();
+    const loc = currentLocation();
+    extra = `\nCurrent setting: ${p} (${PERIOD_LIGHT[p]})${loc ? ` at ${loc.name}` : ''}${loc && loc.dress ? ` (typical attire: ${loc.dress} unless the prose shows otherwise)` : ''}.`;
+  }
+  const sys = `Turn the latest moment of a story into one image prompt. Characters who may be in frame: ${present}.${extra}\n${state.cfg.sceneRules || DEFAULT_SCENE_RULES}\nOutput only the prompt.`;
   const latest = msgs.slice(-4).map(m => stripSay(m.text)).join('\n\n');
   return (await helper(sys, ask(`Latest moment:\n${latest}`), { temperature: 0.5 })).replace(/^<scene>|<\/scene>$/gi, '').trim();
 }
