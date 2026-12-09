@@ -109,6 +109,54 @@ function bodyLook(c) {
     return e ? (e.img || '') : `${b[k]} ${k === 'bust' ? 'bust' : k}`;
   }).filter(Boolean).join(', ');
 }
+const LANTERN_TAIL = /\s+(?=(with|that|which|fading|streaked|tipped|like|shot)\b)|,\s*/i;
+function lanternNounPhrase(val, noun) {
+  const v = String(val || '').trim();
+  if (!v) return '';
+  if (new RegExp('\\b' + noun + '\\b', 'i').test(v)) return v;
+  if (v.split(LANTERN_TAIL).length < 2) return `${v} ${noun}`;
+  const i = v.search(LANTERN_TAIL);
+  return `${v.slice(0, i).trim()} ${noun} ${v.slice(i).replace(/^,\s*/, ', ').trim()}`.replace(/\s+,/g, ',');
+}
+function lanternHairTieWords(t) {
+  if (!t || !t.style) return '';
+  const st = t.style === 'half-up' ? 'half-up ponytail' : t.style;
+  return [t.at, t.braided && !/braid/.test(st) && 'braided', st].filter(Boolean).join(' ') + (t.with ? ` with ${t.with}` : '');
+}
+function lanternHairSpec(h, colour) {
+  const aOr = s => (/^[aeiou]/i.test(s) ? 'an ' : 'a ') + s;
+  const tex = [].concat(h.texture || []).filter(Boolean);
+  const head = [h.length, ...tex].filter(Boolean).join(' ');
+  const c = lanternNounPhrase(colour, 'hair') || 'hair';
+  let out = head ? `${head} ${c}` : c;
+  const ties = [].concat((h && h.tie) || []).filter(t => t && t.style).map(t => {
+    const w = lanternHairTieWords(t);
+    return t.style === 'half-up' || t.style === 'pulled back' ? w : (/^twin\b/.test(t.style) ? w : aOr(w));
+  });
+  if (h.cut) out += ` in ${aOr(h.cut)}`;
+  if (ties.length) {
+    const plain = ties.filter(t => !/^(?:high |low )?(?:half-up|pulled back)\b/.test(t));
+    const loose = ties.filter(t => !plain.includes(t));
+    if (plain.length) out += (h.cut ? ', tied' : '') + ' in ' + plain.join(' and ');
+    if (loose.length) out += (plain.length || h.cut ? ', ' : ' ') + loose.join(' and ').replace(/half-up ponytail/, 'half tied up');
+  }
+  const swept = h.bangs === 'swept back';
+  const bm = !swept && h.bangs && h.bangs !== 'none' ? String(h.bangs).match(/^(.*?)\s*\b((?:over|covering)\b.*)?$/) : null;
+  const bangs = !bm ? '' : /\b(?:bangs|fringe)\b/.test(h.bangs) ? h.bangs : [bm[1], 'bangs', bm[2]].filter(Boolean).join(' ');
+  const locks = h.locks ? (/\b(?:locks|strands|curls)\b/.test(h.locks) ? h.locks : `${h.locks} locks`) : '';
+  const extras = [].concat(h.extras || []).filter(Boolean).map(x => /s$/.test(x) ? x : aOr(x));
+  const withs = [bangs, locks, ...extras].filter(Boolean);
+  const comma = ties.length || h.cut || /\bwith\b/i.test(c);
+  if (swept) out += ', swept back';
+  if (withs.length) out += (comma || swept ? ', with ' : ' with ') + (withs.length > 1 ? withs.slice(0, -1).join(', ') + ' and ' + withs[withs.length - 1] : withs[0]);
+  if (h.note) out += `, ${h.note}`;
+  return out.replace(/\s{2,}/g, ' ').trim();
+}
+function lanternHair(d) {
+  if (d.hair && typeof d.hair === 'object' && !d.hairStyle) return lanternHairSpec(d.hair, d.hairColor);
+  if (d.hairColor || d.hairStyle) return `${d.hairColor ? d.hairColor + ' hair' : 'hair'}${d.hairStyle ? ' (' + d.hairStyle + ')' : ''}`;
+  return '';
+}
 function lanternAppearance(c) {
   const d = c.design || {};
   const outfit = realKeys(c.outfits).map(k => c.outfits[k]).find(o => o && o.prompt);
@@ -117,7 +165,7 @@ function lanternAppearance(c) {
     `${c.age ? c.age + '-year-old ' : 'adult '}${raceLook(c)}`,
     d.build && `${d.build} build`,
     bodyLook(c),
-    (d.hairColor || d.hairStyle) && `${d.hairColor ? d.hairColor + ' hair' : 'hair'}${d.hairStyle ? ' (' + d.hairStyle + ')' : ''}`,
+    lanternHair(d),
     d.eyes && `${d.eyes} eyes`,
     d.skin && `${d.skin} skin`,
     d.features,
