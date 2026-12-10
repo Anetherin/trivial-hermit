@@ -157,9 +157,42 @@ function lanternHair(d) {
   if (d.hairColor || d.hairStyle) return `${d.hairColor ? d.hairColor + ' hair' : 'hair'}${d.hairStyle ? ' (' + d.hairStyle + ')' : ''}`;
   return '';
 }
+const LANTERN_WEAR_CONN = /^(?:over|under|with|beneath)\s/i;
+const LANTERN_WEAR_LEN = {micro:'micro',mini:'mini',short:'short',knee:'knee-length',midi:'midi',long:'long',floor:'floor-length',crop:'cropped',waist:'waist-length',hip:'hip-length',ankle:'ankle-length',calf:'calf-length',thigh:'thigh-length',wrist:'wrist-length',elbow:'elbow-length',opera:'long',full:'full-length'};
+function lanternWearPhrase(it, favColor) {
+  const c = x => x === 'fav' ? (favColor || 'white') : x;
+  if (it.text) return it.text.replace(/\{color\}/g, favColor || 'white');
+  const len = it.length ? (LANTERN_WEAR_LEN[it.length] || it.length) : '';
+  const col = it.color ? c(it.color) + (it.color2 ? '-and-' + c(it.color2) : '') : '';
+  const mat = it.material && !['cloth', 'fabric', 'cotton'].includes(it.material) ? it.material : '';
+  return [len, col, mat, it.type].filter(Boolean).join(' ').replace(/\s{2,}/g, ' ');
+}
+function lanternWearJoin(ts) {
+  ts = ts.filter(Boolean);
+  return ts.reduce((out, t, k) => !k ? t : out + (LANTERN_WEAR_CONN.test(t) ? ' ' : k === ts.length - 1 ? ' and ' : ', ') + t, '');
+}
+function lanternOutfitText(o, favColor) {
+  if (!o) return '';
+  if (typeof o.prompt === 'string' || !Array.isArray(o.wear)) return (o.prompt || '').replace(/\{color\}/g, favColor || 'white');
+  return lanternWearJoin(o.wear.filter(it => it && it.text !== '').map(it => lanternWearPhrase(it, favColor)));
+}
+function lanternPartsText(parts) {
+  if (!parts || typeof parts !== 'object') return '';
+  const t = Object.values(parts).flatMap(v => Array.isArray(v) ? v : [v]).map(e => ((e && e.text) || '').trim()).filter(Boolean);
+  return t.length > 1 ? t.slice(0, -1).join(', ') + ' and ' + t[t.length - 1] : (t[0] || '');
+}
+function lanternAccText(h, favColor) {
+  if (!h) return '';
+  if (h.accessories) return h.accessories;
+  if (Array.isArray(h.accWear) && h.accWear.length) return lanternWearJoin(h.accWear.filter(it => it && it.text !== '').map(it => lanternWearPhrase(it, favColor)));
+  return '';
+}
 function lanternAppearance(c) {
   const d = c.design || {};
-  const outfit = realKeys(c.outfits).map(k => c.outfits[k]).find(o => o && o.prompt);
+  const outfit = realKeys(c.outfits).map(k => c.outfits[k]).find(o => o && (o.prompt || (Array.isArray(o.wear) && o.wear.length)));
+  const outfitTxt = lanternOutfitText(outfit, c.favColor);
+  const features = d.features || lanternPartsText(d.parts);
+  const acc = lanternAccText(d, c.favColor);
   return [
     d.promptName,
     `${c.age ? c.age + '-year-old ' : 'adult '}${raceLook(c)}`,
@@ -168,9 +201,9 @@ function lanternAppearance(c) {
     lanternHair(d),
     d.eyes && `${d.eyes} eyes`,
     d.skin && `${d.skin} skin`,
-    d.features,
-    d.accessories && `wears ${d.accessories}`,
-    outfit && `usually wears ${outfit.prompt}`
+    features,
+    acc && `wears ${acc}`,
+    outfitTxt && `usually wears ${outfitTxt}`
   ].filter(Boolean).join(', ');
 }
 function lanternPersonality(c, nativeMode = false) {
