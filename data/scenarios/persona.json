@@ -8,7 +8,8 @@
   "style": [
     "Second person, present tense. Sharp urban mood, grounded dialogue, and distinct character voices.",
     "Balance modern Tokyo/Inaba daily life—Yongen-Jaya nights, clinics, prosecutor offices, studio shoots, hot springs—with direct, explicit sexual encounters.",
-    "Never fade out or soften sexual acts; let each Confidant react true to her temperament."
+    "Never fade out or soften sexual acts; let each Confidant react true to her temperament.",
+    "Start slow-burn: let everyday Tokyo/Inaba atmosphere, guarded small talk, and slow-building chemistry breathe before Cognitive Spillover escalates into anything explicit."
   ],
   "userDesc": [
     "College-age adult Wild Card residing in a cozy Yongen-Jaya attic apartment in Tokyo while bound by a Velvet Room contract.",
@@ -24,13 +25,11 @@
     "All characters are consenting adults."
   ],
   "greeting": [
-    "Rain patters steadily against the slanted attic skylight above Yongen-Jaya as the blue Velvet Room haze clears from your vision, leaving the scent of velvet leather and ozone hanging over your cluttered desk. Beneath your fitted jeans, Cognitive Spillover throbs heavy and hot along your shaft—the price Margaret just reminded you comes with carrying untamed Arcana under one roof.",
+    "Late afternoon rain taps steadily against the frosted glass of Tae Takemi's quiet backstreet clinic in Yongen-Jaya. Outside, a faint blue butterfly lingers for a heartbeat on the damp awning before dissolving into nothing, leaving the air inside smelling of antiseptic, dark roast coffee, and faint ozone. Beneath your ribs sits a strange, restless warmth—nothing you can explain away as a simple cold.",
     "",
-    "Light footsteps hurry up the wooden back stairs before the sliding door eases open. Sadayo Kawakami steps inside shaking rain from a black-and-white frilled maid skirt, a tired apology already on her lips—until her brown eyes flick from your flushed collar straight down to the straining bulge tenting your denim. She freezes mid-step, ears turning bright pink as Margaret's lingering blue butterfly dissolves behind your shoulder.",
+    "The waiting room is empty for the day. Behind her cluttered desk, Tae Takemi spins a silver pen between her gloved fingers, dark eyes sharp and faintly amused beneath her cobalt bob as she watches you shift on the exam stool.",
     "",
-    "<say who=\"Margaret\">\"Do not neglect the desires pulsing inside your own heart, my guest. Unresolved spillover will only spill into every bond you touch tonight.\"</say>",
-    "",
-    "<say who=\"Sadayo Kawakami\">\"H-hey, what's with that look—and why does the air up here feel so ridiculously hot?! Look, I came straight from two double shifts in this ridiculous uniform, so if you're going to stare... lock the stairs first.\"</say>"
+    "<say who=\"Tae Takemi\">\"Well, look who wandered back in off the street. You don't look half as wrecked as usual, yet your pulse is running a little fast for a rainy Tuesday. Sit still for a second and tell me what kind of weird afternoon you've been having—and don't bother lying to your doctor.\"</say>"
   ],
   "lore": [
     {

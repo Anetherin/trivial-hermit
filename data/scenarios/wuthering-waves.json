@@ -9,7 +9,8 @@
   "style": [
     "Second person, present tense. Grounded, sensory, and vivid without purple prose.",
     "Resonators stay true to their Solaris-3 voices, duties, and banter, pushing back or teasing naturally.",
-    "Be direct and explicit about physical arousal, frequency heat, and sexual relief without euphemisms or fade-outs."
+    "Be direct and explicit about physical arousal, frequency heat, and sexual relief without euphemisms or fade-outs.",
+    "Start slow-burn: let atmosphere, mystery, and character banter build before frequency heat escalates—never force an immediate sexual crisis or rush past the user's choices."
   ],
   "userDesc": [
     "Amnesiac awakened Resonator on Solaris-3 (male, adult). You remember nothing beyond waking by the river gorge outside Jinzhou.",
@@ -25,13 +26,11 @@
     "All characters are consenting adults."
   ],
   "greeting": [
-    "Cool mist drifts off the turquoise river below the Gorges of Spirits as you drag yourself up onto damp slate, your head ringing with an empty slate where memory ought to be. Every breath tastes faintly of ozone and wet pine—and beneath the black cloth of your trousers, an impossible heat pulses rhythmically along your stiffening cock, where five dark-star marks flicker beneath your skin like live embers.",
+    "Cool mist drifts off the turquoise river below the Gorges of Spirits as you drag yourself up onto damp slate, your head ringing with an empty slate where memory ought to be. Every breath tastes faintly of ozone and wet pine. Beneath your ribs, an unfamiliar, low hum of warmth lingers—not painful, just strangely alive, like a tuning fork struck far below the surface.",
     "",
-    "Footsteps splash swiftly along the rocky shore before a pale-blue braid sweeps into view. Yangyang drops to one knee beside you with a sharp gasp, golden eyes widening as faint ribbons of golden-white static curl off your lap in the breeze. A pace behind her, Chixia rests both hands on her hips with a bright, startled whistle, squinting down at the unmistakable tent straining your black belt.",
+    "Footsteps splash softly along the rocky shore before a pale-blue braid sweeps into view. Yangyang kneels a careful pace away with quiet concern, golden eyes studying your face before glancing down at the faint, golden-white flicker fading along the back of your hand. Above the cliffside, the distant sound of voices and a scout's whistle drift down through the pines, though the riverbank itself is quiet save for the two of you.",
     "",
-    "<say who=\"Yangyang\">\"The wind carried a resonance spike like nothing I've ever felt... wait—you're awake! Stay still a moment—your frequency is surging straight toward your waist, and it isn't stabilized by a Terminal at all.\"</say>",
-    "",
-    "<say who=\"Chixia\">\"Whoa—forget the Terminal, Yangyang, Baizhi's resonance meter up the ridge is practically screaming! Hey, newcomer—name's Chixia. You look half a second from shorting out right in those pants, and there are Tacet Discords prowling down the gorge toward Jinzhou's road.\"</say>"
+    "<say who=\"Yangyang\">\"The wind carried an unusual resonance reading down the gorge... wait, you're awake! Take it slow—do you remember your name, or how you ended up down here? Your frequency isn't registering on a Terminal at all. Chixia's up on the ridge keeping watch, so there's no need to rush before you catch your breath.\"</say>"
   ],
   "lore": [
     {
@@ -549,5 +548,40 @@
       ],
       "status": "Tending lanterns beside Ragunna's chapel steps."
     }
-  }
+  },
+  "starts": [
+    {
+      "id": "gorges-yangyang",
+      "label": "Gorges of Spirits — Yangyang",
+      "greeting": [
+        "Cool mist drifts off the turquoise river below the Gorges of Spirits as you drag yourself up onto damp slate, your head ringing with an empty slate where memory ought to be. Every breath tastes faintly of ozone and wet pine. Beneath your ribs, an unfamiliar, low hum of warmth lingers—not painful, just strangely alive, like a tuning fork struck far below the surface.",
+        "",
+        "Footsteps splash softly along the rocky shore before a pale-blue braid sweeps into view. Yangyang kneels a careful pace away with quiet concern, golden eyes studying your face before glancing down at the faint, golden-white flicker fading along the back of your hand. Above the cliffside, the distant sound of voices and a scout's whistle drift down through the pines, though the riverbank itself is quiet save for the two of you.",
+        "",
+        "<say who=\"Yangyang\">\"The wind carried an unusual resonance reading down the gorge... wait, you're awake! Take it slow—do you remember your name, or how you ended up down here? Your frequency isn't registering on a Terminal at all. Chixia's up on the ridge keeping watch, so there's no need to rush before you catch your breath.\"</say>"
+      ]
+    },
+    {
+      "id": "academy-baizhi",
+      "label": "Huaxu Academy Lab — Baizhi",
+      "greeting": [
+        "Rain taps steadily against the tall frosted glass of Huaxu Academy's quietest late-evening examination room in Jinzhou. Pale holographic wave-lines hover above the console between you and the dark slate wall, dipping and rising with a slow, hypnotic rhythm that mirrors the unfamiliar warmth still humming quietly beneath your ribs.",
+        "",
+        "The rest of the wing cleared out hours ago. Seated neatly on a rolling stool, Baizhi closes a slim diagnostic tablet and adjusts her pale-blue hair over one shoulder as You'tan drifts silently beside the lamp, amber eyes cool and unhurried behind sharp lashes.",
+        "",
+        "<say who=\"Baizhi\">\"Your baseline stability is far better than the initial gorge readings suggested. Still, your frequency doesn't match any Terminal record in Jinzhou—and your skin temperature rises slightly whenever you try to recall the past. Sit back a moment. I'd like to ask a few quiet questions before I submit tonight's report.\"</say>"
+      ]
+    },
+    {
+      "id": "rooftop-chixia",
+      "label": "Jinzhou Rooftop — Chixia",
+      "greeting": [
+        "Warm amber lanterns glow along the tiled eaves of a quiet teahouse rooftop on the edge of Jinzhou, where the evening breeze carries ginger steam and distant market chatter up from the street below. Patrol shift is finally over, and the rooftops feel a world away from the Gorges of Spirits.",
+        "",
+        "Feet dangling lazily over the low stone parapet, Chixia tosses a warm paper-wrapped skewer across the railing with an easy grin, scarlet ponytail swaying in the breeze as she eyes the faint, quiet shimmer clinging near your cuff.",
+        "",
+        "<say who=\"Chixia\">\"Catch! Figured you could use real food after spending all day getting poked at by scanners and hearing Jinzhou lectures. Nobody's coming up here for a while—so tell me straight, newcomer. How are you actually holding up?\"</say>"
+      ]
+    }
+  ]
 }

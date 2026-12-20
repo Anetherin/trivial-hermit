@@ -101,7 +101,10 @@ byId('addLore').onclick = () => {
   save(); renderLore(true);
 };
 byId('scenarioSelect').onchange = () => renderScenarios(false);
-byId('scenarioApply').onclick = () => applyScenario(byId('scenarioSelect').value);
+byId('scenarioApply').onclick = () => {
+  const startSel = byId('scenarioStartSelect');
+  applyScenario(byId('scenarioSelect').value, startSel && !startSel.hidden ? startSel.value : '');
+};
 byId('scenarioImportPack').onclick = async () => {
   const btn = byId('scenarioImportPack');
   const sc = findScenario(byId('scenarioSelect').value);

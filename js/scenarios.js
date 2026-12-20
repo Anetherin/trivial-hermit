@@ -6,9 +6,11 @@ const activeScenario = () => findScenario(state.scenarioId);
 
 function renderScenarios(syncSelect = false) {
   const sel = byId('scenarioSelect');
+  const startSel = byId('scenarioStartSelect');
   if (!sel) return;
   if (!SCENARIOS.length) {
     sel.innerHTML = '<option value="">(no scenarios available)</option>';
+    if (startSel) { startSel.innerHTML = ''; startSel.hidden = true; }
     byId('scenarioApply').disabled = true;
     byId('scenarioImportPack').hidden = true;
     byId('scenarioInfo').textContent = '';
@@ -21,6 +23,20 @@ function renderScenarios(syncSelect = false) {
     sel.value = state.scenarioId;
   }
   const sc = findScenario(sel.value) || SCENARIOS[0];
+  if (startSel) {
+    const starts = Array.isArray(sc.starts) ? sc.starts : [];
+    if (starts.length > 1) {
+      const prevStart = startSel.dataset.scenarioId === sc.id ? startSel.value : '';
+      startSel.innerHTML = starts.map(st => `<option value="${esc(st.id)}">${escText(st.label || st.id)}</option>`).join('');
+      startSel.dataset.scenarioId = sc.id;
+      startSel.value = starts.some(st => st.id === prevStart) ? prevStart : starts[0].id;
+      startSel.hidden = false;
+    } else {
+      startSel.innerHTML = '';
+      startSel.dataset.scenarioId = sc.id;
+      startSel.hidden = true;
+    }
+  }
   byId('scenarioApply').disabled = false;
   const packBtn = byId('scenarioImportPack');
   if (sc.pack) {
@@ -34,16 +50,20 @@ function renderScenarios(syncSelect = false) {
   const parts = [sc.tagline];
   if (sc.sim && sc.sim.enabled) parts.push(`Calendar Sim (${sc.sim.maxDays ? sc.sim.maxDays + 'd, ' : ''}${(sc.sim.locations || []).length} locations)`);
   parts.push(`${loreN} lore entr${loreN === 1 ? 'y' : 'ies'}`, `${npcN} starter NPC${npcN === 1 ? '' : 's'}`);
+  if (Array.isArray(sc.starts) && sc.starts.length > 1) parts.push(`${sc.starts.length} starting points`);
   if (sc.pack) parts.push(`linked Lantern pack: ${sc.packLabel || sc.pack}`);
   byId('scenarioInfo').textContent = parts.filter(Boolean).join(' · ');
   const nativeWrap = byId('lanternNativeWrap');
   if (nativeWrap) nativeWrap.hidden = !activeScenario();
 }
 
-function applyScenario(id) {
+function applyScenario(id, startId = '') {
   const sc = findScenario(id);
   if (!sc) return;
-  if (state.messages.length && !confirm(`Start "${sc.title}"? Current chat, summary, lorebook and characters will be replaced (API key and system prompt template are kept).`)) return;
+  const start = Array.isArray(sc.starts) && sc.starts.length
+    ? (sc.starts.find(st => st.id === startId) || sc.starts[0])
+    : null;
+  if (state.messages.length && !confirm(`Start "${sc.title}"${start && start.label ? ` — ${start.label}` : ''}? Current chat, summary, lorebook and characters will be replaced (API key and system prompt template are kept).`)) return;
   const prev = activeScenario();
   state.scenarioId = sc.id;
   if (sc.userName) state.userName = sc.userName;
@@ -53,7 +73,7 @@ function applyScenario(id) {
   if (sc.narratorName) state.narrator.name = sc.narratorName;
   if (sc.style) state.narrator.style = lines(sc.style);
   state.narrator.scenario = lines(sc.scenario);
-  state.narrator.greeting = lines(sc.greeting);
+  state.narrator.greeting = lines((start && start.greeting) || sc.greeting);
   if (sc.imageStyle) state.imageStyle = sc.imageStyle;
   state.lore = (sc.lore || []).map(e => ({
     title: e.title || 'Untitled',
