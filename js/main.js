@@ -101,6 +101,7 @@ byId('addLore').onclick = () => {
   save(); renderLore(true);
 };
 byId('scenarioSelect').onchange = () => renderScenarios(false);
+byId('scenarioStartSelect').onchange = () => renderScenarios(false);
 byId('scenarioApply').onclick = () => {
   const startSel = byId('scenarioStartSelect');
   applyScenario(byId('scenarioSelect').value, startSel && !startSel.hidden ? startSel.value : '');

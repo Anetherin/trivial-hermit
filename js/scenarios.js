@@ -45,9 +45,12 @@ function renderScenarios(syncSelect = false) {
   } else {
     packBtn.hidden = true;
   }
+  const start = Array.isArray(sc.starts) && sc.starts.length && startSel && !startSel.hidden
+    ? (sc.starts.find(st => st.id === startSel.value) || sc.starts[0])
+    : null;
   const loreN = (sc.lore || []).length;
-  const npcN = (sc.extraNpcs || []).length;
-  const parts = [sc.tagline];
+  const npcN = ((start && start.extraNpcs) || sc.extraNpcs || []).length;
+  const parts = [start && start.tagline ? start.tagline : sc.tagline];
   if (sc.sim && sc.sim.enabled) parts.push(`Calendar Sim (${sc.sim.maxDays ? sc.sim.maxDays + 'd, ' : ''}${(sc.sim.locations || []).length} locations)`);
   parts.push(`${loreN} lore entr${loreN === 1 ? 'y' : 'ies'}`, `${npcN} starter NPC${npcN === 1 ? '' : 's'}`);
   if (Array.isArray(sc.starts) && sc.starts.length > 1) parts.push(`${sc.starts.length} starting points`);
@@ -72,13 +75,14 @@ function applyScenario(id, startId = '') {
   state.userLook = lines(sc.userLook);
   if (sc.narratorName) state.narrator.name = sc.narratorName;
   if (sc.style) state.narrator.style = lines(sc.style);
-  state.narrator.scenario = lines(sc.scenario);
+  state.narrator.scenario = lines((start && start.scenario) || sc.scenario);
   state.narrator.greeting = lines((start && start.greeting) || sc.greeting);
   if (sc.imageStyle) state.imageStyle = sc.imageStyle;
+  const pinSet = new Set((start && Array.isArray(start.pinLoreTitles)) ? start.pinLoreTitles : []);
   state.lore = (sc.lore || []).map(e => ({
     title: e.title || 'Untitled',
     keys: (e.keys || []).slice(),
-    pinned: !!e.pinned,
+    pinned: !!e.pinned || pinSet.has(e.title),
     enabled: e.enabled !== false,
     content: lines(e.content)
   }));
@@ -126,7 +130,7 @@ function applyScenario(id, startId = '') {
     state.sim = defaultSim();
   }
   state.npcs = [];
-  for (const x of (sc.extraNpcs || [])) {
+  for (const x of ((start && start.extraNpcs) || sc.extraNpcs || [])) {
     const n = Object.assign(blankNpc(x.name), {
       aliases: (x.aliases || []).slice(),
       color: validColor(x.color) || nextColor(),
