@@ -36,7 +36,7 @@ function npcBlock(n) {
 function npcFormat() {
   const u = state.userName;
   return `<npc name="Name" aliases="comma, separated" color="#rrggbb">
-appearance: concrete visual details an artist could draw: build, face, hair, eyes, clothing, distinguishing marks
+appearance: short plain visual details only (no personality or mood words): build, face, hair, eyes, clothing, distinguishing marks
 personality: temperament, speech style, motives
 history: background and what has happened with ${u} so far
 status: where they are, condition, current attitude toward ${u}

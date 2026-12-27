@@ -124,7 +124,7 @@ function simPromptBlock(msgs = state.messages) {
   const loc = currentLocation();
   const present = simPresentNpcs();
   const elsewhere = state.npcs.filter(n => !present.includes(n));
-  const out = ['## Calendar & World State'];
+  const out = ['## Calendar & World State (GM-only: NPCs do not know elsewhere locations, other characters\' secrets, unshared clues, or off-screen events they were not part of)'];
   out.push(`Time: Day ${sim.day}${sim.maxDays ? ' of ' + sim.maxDays : ''} — ${period} (${PERIOD_LIGHT[period]})`);
   if (loc) {
     out.push(`Location: ${loc.name}${loc.desc ? ' — ' + loc.desc : ''}${loc.dress ? ' (Typical attire: ' + loc.dress + ')' : ''}`);
