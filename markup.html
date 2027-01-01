@@ -13,10 +13,6 @@
     <button id="simToastClose" class="mini">✕</button>
   </div>
   <div id="media">
-    <details id="portraitWrap" open hidden>
-      <summary>Portraits <span id="portraitStatus" class="hint"></span> <button id="portraitRefresh" class="mini" type="button">↻</button></summary>
-      <div id="portraits"></div>
-    </details>
     <details id="sceneWrap" open hidden>
       <summary>Generated images</summary>
       <div id="scene"></div>
@@ -34,6 +30,10 @@
     </details>
   </div>
   <div id="log"></div>
+  <details id="portraitWrap" open hidden>
+    <summary>In the scene <span id="portraitStatus" class="hint"></span> <button id="portraitRefresh" class="mini" type="button">↻</button></summary>
+    <div id="portraits"></div>
+  </details>
   <div id="status"></div>
   <div id="composer">
     <textarea id="input" placeholder="Say or do something…"></textarea>

@@ -701,6 +701,7 @@ function syncSimDrawerControls() {
 
 function renderSim() {
   const sim = state.sim || defaultSim();
+  if (typeof portraitsIfCastChanged === 'function') setTimeout(portraitsIfCastChanged, 0);
   syncSimDrawerControls();
   const bar = byId('simBar');
   const toast = byId('simToast');

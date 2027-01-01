@@ -5,6 +5,7 @@
 
 let portraitKit = null; /* { base, passKey, kit, fromGuest, looks, layers, loading } */
 let portraitGen = 0;
+let portraitCast = ''; /* who the strip last showed, so a move between rooms redraws it */
 
 const PORTRAIT_COLORS = {
   black: '#222222', charcoal: '#383b42', grey: '#8a8d93', gray: '#8a8d93', silver: '#c8ccd4', white: '#f2f0ea', ivory: '#f1e6cf', cream: '#efe6c8',
@@ -107,6 +108,25 @@ function portraitKeyFor(npc) {
   return '';
 }
 
+/* Scenario cast (e.g. 'scenario:danganronpa:kyoko') carries no Lantern key, so find her look by name: the kit's
+   looks.json names everyone, and Ashgrove's cast (ag_kyoko...) is there as exact looks. Outfit variants (key@outfit) are skipped. */
+function lookKeyByName(npc, pk) {
+  if (!pk || !pk.looks) return '';
+  if (!pk.byName) {
+    pk.byName = {};
+    for (const [k, v] of Object.entries(pk.looks)) {
+      if (k.includes('@') || !v || !v.name) continue;
+      const n = String(v.name).trim().toLowerCase(), prev = pk.byName[n];
+      if (!prev || (v.exact && !pk.looks[prev].exact)) pk.byName[n] = k;
+    }
+  }
+  for (const name of [npc.name, ...(npc.aliases || [])]) {
+    const k = pk.byName[String(name || '').trim().toLowerCase()];
+    if (k) return k;
+  }
+  return '';
+}
+
 function findColorInText(text, fallback) {
   const words = String(text || '').toLowerCase().split(/[^a-z]+/);
   for (let i = words.length - 1; i >= 0; i--) {
@@ -168,7 +188,7 @@ function portraitSpecFor(npc, pk) {
   if (p.spec && p.spec.build) {
     base = clone(p.spec);
   } else if (pk) {
-    const key = portraitKeyFor(npc);
+    const key = portraitKeyFor(npc) || lookKeyByName(npc, pk);
     if (key && pk.looks && pk.looks[key]) {
       base = clone(pk.looks[key]);
     } else if (key && pk.fromGuest && typeof pk.fromGuest.specFor === 'function' && typeof lanternData !== 'undefined' && lanternData && lanternData.chars && lanternData.chars[key]) {
@@ -229,6 +249,7 @@ async function refreshPortraits(openPanel = false) {
   if (!wrap || !grid) return;
   const gen = ++portraitGen;
   const list = activeNpcs(state.messages);
+  portraitCast = list.map(n => n.name).join('|');
   if (openPanel) { wrap.hidden = false; wrap.open = true; }
   if (!list.length) {
     grid.innerHTML = '<div class="hint">No active characters in scene yet.</div>';
@@ -251,21 +272,27 @@ async function refreshPortraits(openPanel = false) {
   }
   if (gen !== portraitGen) return;
   wrap.hidden = false;
-  if (pk) setPortraitStatus(`${list.length} active`);
   grid.innerHTML = '';
+  const jobs = [];
+  let noLook = 0, queue = Promise.resolve(); /* one at a time: old iPads */
   for (const npc of list) {
     const p = npc.portrait = normalizeNpcPortrait(npc.portrait);
     const card = document.createElement('div');
     card.className = 'portraitCard';
     card.style.borderColor = validColor(npc.color) || 'var(--line)';
     const initial = escText((npc.name || '?').trim().charAt(0).toUpperCase());
-    const outfitLabel = p.dress === 'nude' ? 'nude' : p.dress === 'under' ? 'underwear' : (p.wearing || 'dressed');
+    const outfitLabel = p.dress === 'nude' ? 'nude' : p.dress === 'under' ? 'underwear' : (p.wearing || '');
+    const status = portraitStatusLine(npc);
     const faceOpts = PORTRAIT_FACES.map(f => `<option value="${f}"${p.face === f ? ' selected' : ''}>${f}</option>`).join('');
     const dressOpts = PORTRAIT_DRESS.map(d => `<option value="${d}"${p.dress === d ? ' selected' : ''}>${d}</option>`).join('');
+    const tip = [npc.name, outfitLabel, status].filter(Boolean).join('\n');
+    card.title = tip;
     card.innerHTML = `<div class="portraitFrame"><span class="portraitFallback" style="color:${validColor(npc.color) || 'var(--muted)'}">${initial}</span></div>
-<div class="portraitMeta"><b style="color:${validColor(npc.color) || 'var(--ink)'}">${escText(npc.name)}</b><small>${escText(outfitLabel)}</small></div>
+<div class="portraitMeta"><b style="color:${validColor(npc.color) || 'var(--ink)'}">${escText(firstName(npc.name))}</b>${outfitLabel ? `<small>${escText(outfitLabel)}</small>` : ''}${status ? `<small class="pStatus">${escText(status)}</small>` : ''}</div>
 <div class="portraitCtrls"><select data-pf="face" aria-label="Expression">${faceOpts}</select><select data-pf="dress" aria-label="Dress">${dressOpts}</select></div>`;
     const frame = card.querySelector('.portraitFrame');
+    /* Tap a card for its expression / dress pickers and the full status. */
+    frame.onclick = () => card.classList.toggle('open');
     card.querySelectorAll('[data-pf]').forEach(sel => {
       sel.onchange = () => {
         p[sel.dataset.pf] = sel.value;
@@ -278,15 +305,67 @@ async function refreshPortraits(openPanel = false) {
     if (pk && pk.kit) {
       const spec = portraitSpecFor(npc, pk);
       if (spec) {
-        const look = portraitLookFor(npc);
-        pk.kit.pictureUrl(spec, look).then(url => {
-          if (gen !== portraitGen || !url) return;
+        const look = portraitLookFor(npc), job = queue.then(() => gen === portraitGen ? portraitPicture(pk, spec, look) : null);
+        queue = job.catch(() => {});
+        jobs.push(job.then(url => {
+          if (gen !== portraitGen || !url) return false;
           frame.innerHTML = `<img src="${url}" alt="${esc(npc.name)}">`;
-        }).catch(() => {});
+          return true;
+        }).catch(e => { frame.title = 'Could not draw: ' + (e.message || e); return false; }));
       } else {
-        const fb = frame.querySelector('.portraitFallback');
-        if (fb) fb.title = 'No matching look in kit looks.json';
+        noLook++;
+        frame.title = 'No look for this name in the portrait kit yet';
       }
     }
   }
+  if (!pk) return;
+  setPortraitStatus(`${list.length} here`);
+  const drawn = (await Promise.all(jobs)).filter(Boolean).length;
+  if (gen !== portraitGen) return;
+  const failed = jobs.length - drawn;
+  setPortraitStatus([`${list.length} here`, noLook ? `${noLook} with no kit look` : '', failed ? `⚠ ${failed} could not be drawn` : ''].filter(Boolean).join(' · '));
+}
+
+function firstName(name) {
+  return String(name || '').trim().split(/\s+/)[0] || '?';
+}
+
+/* One line on how she is right now: sim mood/place, then the dossier's status. */
+function portraitStatusLine(npc) {
+  const bits = [];
+  if (state.sim && state.sim.enabled && npc.sim) {
+    if (npc.sim.mood) bits.push(npc.sim.mood);
+  }
+  const st = String(npc.status || '').split('\n').map(l => l.trim()).filter(Boolean)[0] || '';
+  if (st) bits.push(st);
+  return bits.join(' · ');
+}
+
+/* Draws through the kit's canvas and hands back a data URL (PL does the same inside Perchance); falls back to pictureUrl. */
+const portraitCache = new Map();
+function portraitPicture(pk, spec, look) {
+  const key = JSON.stringify([spec, look]);
+  if (portraitCache.has(key)) return portraitCache.get(key);
+  const job = (async () => {
+    if (typeof pk.kit.drawLook === 'function') {
+      const c = await pk.kit.drawLook(spec, look);
+      if (!c) throw new Error('the kit has no picture for this look');
+      /* keep the top 60%: head to hips, enough for a strip card */
+      const h = Math.round(c.height * 0.6), t = document.createElement('canvas');
+      t.width = Math.round(c.width / 2); t.height = Math.round(h / 2);
+      t.getContext('2d').drawImage(c, 0, 0, c.width, h, 0, 0, t.width, t.height);
+      return t.toDataURL('image/png');
+    }
+    return pk.kit.pictureUrl(spec, look);
+  })();
+  job.catch(() => portraitCache.delete(key));
+  portraitCache.set(key, job);
+  return job;
+}
+
+/* The room changed (Calendar Sim): redraw the strip only if someone came or went. */
+function portraitsIfCastChanged() {
+  const wrap = byId('portraitWrap');
+  if (!wrap || wrap.hidden) return;
+  if (activeNpcs(state.messages).map(n => n.name).join('|') !== portraitCast) refreshPortraits();
 }

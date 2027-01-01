@@ -10,22 +10,26 @@ button:disabled{opacity:.5}
 button.mini{flex:0 0 auto;padding:4px 9px}
 input,textarea,select{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
 input[type=color]{flex:0 0 44px;width:44px;height:36px;padding:2px}
-#media{flex:0 1 auto;max-height:58vh;overflow-y:auto;margin:6px 0}
-#sceneWrap,#portraitWrap{margin:6px 0}
+#media{flex:0 1 auto;max-height:45vh;overflow-y:auto;margin:6px 0}
+#sceneWrap{margin:6px 0}
+#portraitWrap{flex:0 0 auto;margin:2px 0 4px;border-top:1px solid var(--line);padding-top:4px}
 #sceneWrap{border-top:1px solid var(--line);padding-top:6px}
 #imgPromptBox > summary{cursor:pointer;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #imgPromptBox textarea{margin-top:6px}
 #sceneWrap summary,#portraitWrap summary{cursor:pointer;font-size:12px;color:var(--muted)}
 #portraitWrap summary button{margin-left:6px;padding:1px 7px;font-size:11px}
-#portraits{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:8px;margin-top:6px}
-.portraitCard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px}
-.portraitFrame{aspect-ratio:4/5;background:var(--bg);border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:center}
-.portraitFrame img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block}
+#portraits{display:flex;gap:6px;overflow-x:auto;padding:4px 0 2px;scroll-snap-type:x proximity}
+.portraitCard{flex:0 0 92px;width:92px;min-width:0;scroll-snap-align:start;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px;display:flex;flex-direction:column;gap:3px}
+.portraitCard.open{flex-basis:150px;width:150px}
+.portraitFrame{width:100%;aspect-ratio:5/6;background:var(--bg);border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.portraitFrame img{width:100%;height:100%;min-width:0;object-fit:cover;object-position:top center;display:block}
 .portraitFallback{font-size:28px;font-weight:700;opacity:.7}
 .portraitMeta{display:flex;flex-direction:column;line-height:1.2}
 .portraitMeta b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.portraitMeta small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.portraitCtrls{display:flex;gap:4px}
+.portraitMeta small{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.portraitCard.open .portraitMeta small{white-space:normal}
+.portraitCtrls{display:none;flex-direction:column;gap:3px}
+.portraitCard.open .portraitCtrls{display:flex}
 .portraitCtrls select{padding:2px 4px;font-size:11px;background:var(--bg);min-width:0}
 .portraitNpcBox{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
 .portraitNpcBox > summary{cursor:pointer;color:var(--muted);font-size:12px}
@@ -109,3 +113,5 @@ label.inline input{width:auto}
 .simSecret textarea{margin-top:6px;background:var(--bg)}
 .simNpcBox{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
 .simNpcBox > summary{cursor:pointer;color:var(--muted);font-size:12px}
+.portraitMeta small.pStatus{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.portraitCard.open .portraitMeta small.pStatus{display:block}
