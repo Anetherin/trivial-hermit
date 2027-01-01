@@ -7,7 +7,8 @@ function showSwipe(m, idx, isLast) {
     if (m.prevSim) state.sim = clone(m.prevSim);
     const npcNotes = (sw.updates || []).map(applyUpdate).filter(Boolean);
     const simNotes = typeof applySimUpdate === 'function' ? (sw.simUpdates || []).map(applySimUpdate).filter(Boolean) : [];
-    sw.notes = npcNotes.concat(simNotes);
+    const portraitNotes = typeof applyPortraitUpdate === 'function' ? (sw.portraitUpdates || []).map(applyPortraitUpdate).filter(Boolean) : [];
+    sw.notes = npcNotes.concat(simNotes, portraitNotes);
   }
   m.text = sw.text; m.notes = sw.notes; m.scene = sw.scene;
   if (isLast) setScene(sw.scene);
@@ -26,8 +27,8 @@ async function reply(asSwipe = false) {
     state.npcs = clone(base);
     state.sim = clone(baseSim);
     const raw = await gemini(systemPrompt(history), asContents(history));
-    const { text, updates, scene, simUpdates } = parseReply(raw);
-    const sw = { text: text || '(empty reply)', notes: [], scene, updates, simUpdates };
+    const { text, updates, scene, simUpdates, portraitUpdates } = parseReply(raw);
+    const sw = { text: text || '(empty reply)', notes: [], scene, updates, simUpdates, portraitUpdates };
     if (asSwipe) {
       if (!last.swipes) { last.swipes = [swipeOf(last)]; last.swipeIdx = 0; }
       last.prevNpcs = base;
@@ -41,6 +42,7 @@ async function reply(asSwipe = false) {
       showSwipe(m, 0, true);
     }
     if (scene && state.cfg.autoImage) drawImages(state.lastScene);
+    if (state.cfg.autoPortraits && typeof refreshPortraits === 'function') refreshPortraits();
     save(); render(); renderNpcs(); if (typeof renderSim === 'function') renderSim(); setStatus('');
     if (state.messages.length - state.summarizedUpTo > state.cfg.compactAt) {
       try { await compact(); } catch (e) { setStatus('Compaction skipped: ' + e.message); }

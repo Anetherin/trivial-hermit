@@ -31,7 +31,15 @@ function loreBlock(e) { return `### ${e.title}\n${e.content}`; }
 /* ---------- System prompt ---------- */
 function npcBlock(n) {
   const aka = n.aliases?.length ? ` (also: ${n.aliases.join(', ')})` : '';
-  return `### ${n.name}${aka}\n` + FIELDS.filter(f => n[f]).map(f => `${cap(f)}: ${n[f]}`).join('\n');
+  const lines = FIELDS.filter(f => n[f]).map(f => `${cap(f)}: ${n[f]}`);
+  const p = n.portrait;
+  if (p) {
+    if (p.dress === 'nude') lines.push(`Current clothing: nude${p.wearing ? ` (${p.wearing})` : ''}`);
+    else if (p.dress === 'under') lines.push(`Current clothing: underwear${p.wearing ? ` (${p.wearing})` : ''}`);
+    else if (p.wearing) lines.push(`Current clothing: ${p.wearing}`);
+    if (p.face && p.face !== 'plain') lines.push(`Current expression: ${p.face}`);
+  }
+  return `### ${n.name}${aka}\n` + lines.join('\n');
 }
 function npcFormat() {
   const u = state.userName;
@@ -65,6 +73,9 @@ Include only the fields that are new or changed, each written in full (it replac
       sceneRule += `\n- Reflect the current setting & time of day (${hint}).`;
     }
     rules.push(`End every reply with <scene>an image prompt showing the final moment of your reply</scene>. Rules for the scene prompt:\n${sceneRule}`);
+  }
+  if (c.portraitTags) {
+    rules.push(`For each visible character whose expression, undress, or current clothing is shown or changes, add a portrait tag (separate from <scene>): <portrait who="Exact Name" dress="dressed|under|nude" face="${PORTRAIT_FACES.join('|')}" wearing="current clothing, colors" />. Use wearing="" only when clothing changes or isn't already known.`);
   }
   if (state.sim && state.sim.enabled && typeof simTagRules === 'function') {
     const sr = simTagRules();

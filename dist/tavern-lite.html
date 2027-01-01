@@ -11,8 +11,21 @@ button:disabled{opacity:.5}
 button.mini{flex:0 0 auto;padding:4px 9px}
 input,textarea,select{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
 input[type=color]{flex:0 0 44px;width:44px;height:36px;padding:2px}
-#sceneWrap{margin:8px 0}
-#sceneWrap summary{cursor:pointer;font-size:12px;color:var(--muted)}
+#sceneWrap,#portraitWrap{margin:8px 0}
+#sceneWrap summary,#portraitWrap summary{cursor:pointer;font-size:12px;color:var(--muted)}
+#portraitWrap summary button{margin-left:6px;padding:1px 7px;font-size:11px}
+#portraits{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:8px;margin-top:6px}
+.portraitCard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px}
+.portraitFrame{aspect-ratio:4/5;background:var(--bg);border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.portraitFrame img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block}
+.portraitFallback{font-size:28px;font-weight:700;opacity:.7}
+.portraitMeta{display:flex;flex-direction:column;line-height:1.2}
+.portraitMeta b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.portraitMeta small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.portraitCtrls{display:flex;gap:4px}
+.portraitCtrls select{padding:2px 4px;font-size:11px;background:var(--bg);min-width:0}
+.portraitNpcBox{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
+.portraitNpcBox > summary{cursor:pointer;color:var(--muted);font-size:12px}
 #scene{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:6px}
 .shot{border-radius:10px;overflow:hidden;max-height:45vh}
 #imgBar{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0}
@@ -109,6 +122,10 @@ label.inline input{width:auto}
     <button id="simToastOpen" class="mini">Board</button>
     <button id="simToastClose" class="mini">✕</button>
   </div>
+  <details id="portraitWrap" open hidden>
+    <summary>Portraits <span id="portraitStatus" class="hint"></span> <button id="portraitRefresh" class="mini" type="button">↻</button></summary>
+    <div id="portraits"></div>
+  </details>
   <details id="sceneWrap" open hidden>
     <summary>Scene images</summary>
     <div id="scene"></div>
@@ -129,6 +146,7 @@ label.inline input{width:auto}
   </div>
   <div id="tools">
     <button id="regen">↻ Regenerate</button>
+    <button id="portraitBtn">👤 Portraits</button>
     <button id="imgBtn">🎨 Image</button>
     <button id="compactNow">🗜 Compact now</button>
   </div>
@@ -217,9 +235,19 @@ label.inline input{width:auto}
     <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.sayTags"> Color-tag dialogue by speaker</label>
     <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.npcTags"> Character dossier updates inside replies</label>
     <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.sceneTags"> Scene image prompt with every reply</label>
+    <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.portraitTags"> Portrait state &amp; current clothing tags (<code>&lt;portrait&gt;</code>)</label>
     <label>Scene prompt rules (how Gemini writes image prompts)</label>
     <textarea data-bind="cfg.sceneRules" rows="7" style="font-size:13px"></textarea>
     <button id="resetScene" class="mini" style="margin-top:6px">Reset scene rules</button>
+
+    <h2>Portraits (Layer Lines)</h2>
+    <div class="hint">Separate from scene images. Point at a Layer Lines <code>/kit/v1/</code> endpoint (or a Worker proxy like <code>hollowmere-sync</code>). Passphrase stays in this browser only.</div>
+    <label>Kit URL</label>
+    <div class="row"><input data-bind="cfg.kitUrl" placeholder="https://your-worker/kit/v1/"><button id="kitTestBtn" class="mini" type="button">Connect</button></div>
+    <label>Passphrase (optional; stored only in this browser)</label>
+    <input id="kitPass" type="password" autocomplete="off" placeholder="Optional Bearer token or Header: value">
+    <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.autoPortraits"> Refresh portraits automatically after each reply</label>
+    <div id="kitStatus" class="hint" style="margin-top:4px"></div>
 
     <h2>Images</h2>
     <label>Style (appended to every image prompt)</label><input data-bind="imageStyle">
@@ -314,8 +342,11 @@ const QUOTE = String.fromCharCode(34);
 const API_BASE = 'https:' + '/' + '/generativelanguage.googleapis.com/v1beta/models';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clone = x => JSON.parse(JSON.stringify(x));
-const KEY_STORE = 'tl_key', STATE_STORE = 'tl_state';
+const KEY_STORE = 'tl_key', KIT_PASS_STORE = 'tl_kit_pass', STATE_STORE = 'tl_state';
 const FIELDS = ['appearance', 'personality', 'history', 'status'];
+const PORTRAIT_FACES = ['plain', 'smile', 'happy', 'flustered', 'annoyed', 'sad', 'surprised', 'blush', 'worried', 'stern', 'crying', 'tired', 'flirty', 'smug', 'kiss', 'breathless', 'climax'];
+const PORTRAIT_DRESS = ['dressed', 'under', 'nude'];
+const PORTRAIT_MESS = ['face', 'chest', 'thighs'];
 const PERIODS = ['Morning', 'Afternoon', 'Evening', 'Night'];
 const PERIOD_LIGHT = {
   Morning: 'crisp morning sunlight, soft golden shadows',
@@ -357,6 +388,21 @@ function blankNpcSim() {
   return { affinity: 0, trust: 0, tension: 0, mood: '', secret: '', schedule: ['', '', '', ''], loc: '', overrideLoc: '', overrideKey: '' };
 }
 
+function blankNpcPortrait() {
+  return { key: '', face: 'plain', dress: 'dressed', blush: null, wearing: '', wear: null, spec: null, mess: [] };
+}
+function normalizeNpcPortrait(raw) {
+  const p = Object.assign(blankNpcPortrait(), (raw && typeof raw === 'object') ? raw : {});
+  p.key = String(p.key || '').trim();
+  p.face = PORTRAIT_FACES.includes(p.face) ? p.face : 'plain';
+  p.dress = PORTRAIT_DRESS.includes(p.dress) ? p.dress : 'dressed';
+  p.blush = (p.blush === null || p.blush === undefined || p.blush === '') ? null : Math.max(0, Math.min(1, Number(p.blush) || 0));
+  p.wearing = String(p.wearing || '').trim();
+  p.wear = Array.isArray(p.wear) ? p.wear.filter(w => w && w.item).map(w => ({ item: String(w.item), color: String(w.color || '#8a8a8a'), stay: w.stay ? String(w.stay) : 'dressed' })) : null;
+  p.spec = (p.spec && typeof p.spec === 'object' && p.spec.build) ? clone(p.spec) : null;
+  p.mess = Array.isArray(p.mess) ? p.mess.filter(x => PORTRAIT_MESS.includes(x)) : [];
+  return p;
+}
 const defaults = () => ({
   v: 6,
   model: 'gemini-flash-latest',
@@ -370,7 +416,7 @@ const defaults = () => ({
   sim: defaultSim(),
   messages: [], summary: '', summarizedUpTo: 0, vault: [],
   npcs: [], lastScene: '',
-  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, autoImage: false, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
+  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, portraitTags: false, autoImage: false, autoPortraits: false, kitUrl: '', imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
     recall: true, recallK: 3, recallMin: 1 }
 });
 
@@ -384,7 +430,7 @@ function nextColor(s = state) {
   return PALETTE.find(c => !used.has(c)) || PALETTE[s.npcs.length % PALETTE.length];
 }
 function blankNpc(name) {
-  const n = { name: name || 'New character', aliases: [], color: '', pinned: false, locked: false, pending: null, sim: blankNpcSim() };
+  const n = { name: name || 'New character', aliases: [], color: '', pinned: false, locked: false, pending: null, sim: blankNpcSim(), portrait: blankNpcPortrait() };
   FIELDS.forEach(f => n[f] = '');
   return n;
 }
@@ -392,7 +438,7 @@ function blankLore(title) {
   return { title: title || 'New entry', keys: [], pinned: false, enabled: true, content: '' };
 }
 function swipeOf(m) {
-  return { text: m.text || '', notes: m.notes || [], scene: m.scene || '', updates: [], simUpdates: [] };
+  return { text: m.text || '', notes: m.notes || [], scene: m.scene || '', updates: [], simUpdates: [], portraitUpdates: [] };
 }
 
 function migrate(raw) {
@@ -489,12 +535,16 @@ function migrate(raw) {
     nsim.overrideLoc = String(nsim.overrideLoc || '').trim();
     nsim.overrideKey = String(nsim.overrideKey || '').trim();
     o.sim = nsim;
+    o.portrait = normalizeNpcPortrait(n.portrait);
     return o;
   });
   s.npcs.forEach(n => { if (!n.color) n.color = nextColor(s); });
   s.messages = (s.messages || []).map(m => {
     if (m.role === 'model' && !m.swipes) { m.swipes = [swipeOf(m)]; m.swipeIdx = 0; }
-    if (m.role === 'model' && m.swipes) m.swipes.forEach(sw => { if (!sw.simUpdates) sw.simUpdates = []; });
+    if (m.role === 'model' && m.swipes) m.swipes.forEach(sw => {
+      if (!sw.simUpdates) sw.simUpdates = [];
+      if (!sw.portraitUpdates) sw.portraitUpdates = [];
+    });
     return m;
   });
   delete s.cfg.sceneBy; delete s.cfg.sceneEvery; /* briefly had helper-written image prompts */
@@ -507,13 +557,15 @@ let state;
 try { state = migrate(JSON.parse(localStorage.getItem(STATE_STORE) || '{}')); } catch (e) { state = migrate({}); }
 let apiKey = '';
 try { apiKey = localStorage.getItem(KEY_STORE) || ''; } catch (e) {}
+let kitPass = '';
+try { kitPass = localStorage.getItem(KIT_PASS_STORE) || ''; } catch (e) {}
 
 function save() {
   try { localStorage.setItem(STATE_STORE, JSON.stringify(state)); }
   catch (e) { setStatus('Could not save — browser storage is blocked. Use Export.'); }
 }
 function setStatus(t) { byId('status').textContent = t; }
-function busy(b) { ['send', 'regen', 'imgGen', 'imgRewrite', 'compactNow', 'genNpc', 'simNext', 'simRunNight', 'simGenBtn'].forEach(id => { const el = byId(id); if (el) el.disabled = b; }); }
+function busy(b) { ['send', 'regen', 'imgGen', 'imgRewrite', 'compactNow', 'genNpc', 'simNext', 'simRunNight', 'simGenBtn', 'kitTestBtn', 'portraitRefresh'].forEach(id => { const el = byId(id); if (el) el.disabled = b; }); }
 function escText(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function esc(s) { return escText(s).split(QUOTE).join('&quot;'); }
 const ask = text => [{ role: 'user', parts: [{ text }] }];
@@ -1683,7 +1735,15 @@ function loreBlock(e) { return `### ${e.title}\n${e.content}`; }
 /* ---------- System prompt ---------- */
 function npcBlock(n) {
   const aka = n.aliases?.length ? ` (also: ${n.aliases.join(', ')})` : '';
-  return `### ${n.name}${aka}\n` + FIELDS.filter(f => n[f]).map(f => `${cap(f)}: ${n[f]}`).join('\n');
+  const lines = FIELDS.filter(f => n[f]).map(f => `${cap(f)}: ${n[f]}`);
+  const p = n.portrait;
+  if (p) {
+    if (p.dress === 'nude') lines.push(`Current clothing: nude${p.wearing ? ` (${p.wearing})` : ''}`);
+    else if (p.dress === 'under') lines.push(`Current clothing: underwear${p.wearing ? ` (${p.wearing})` : ''}`);
+    else if (p.wearing) lines.push(`Current clothing: ${p.wearing}`);
+    if (p.face && p.face !== 'plain') lines.push(`Current expression: ${p.face}`);
+  }
+  return `### ${n.name}${aka}\n` + lines.join('\n');
 }
 function npcFormat() {
   const u = state.userName;
@@ -1717,6 +1777,9 @@ Include only the fields that are new or changed, each written in full (it replac
       sceneRule += `\n- Reflect the current setting & time of day (${hint}).`;
     }
     rules.push(`End every reply with <scene>an image prompt showing the final moment of your reply</scene>. Rules for the scene prompt:\n${sceneRule}`);
+  }
+  if (c.portraitTags) {
+    rules.push(`For each visible character whose expression, undress, or current clothing is shown or changes, add a portrait tag (separate from <scene>): <portrait who="Exact Name" dress="dressed|under|nude" face="${PORTRAIT_FACES.join('|')}" wearing="current clothing, colors" />. Use wearing="" only when clothing changes or isn't already known.`);
   }
   if (state.sim && state.sim.enabled && typeof simTagRules === 'function') {
     const sr = simTagRules();
@@ -1761,6 +1824,7 @@ function attr(attrs, name) {
 function parseReply(raw) {
   const updates = [];
   const simUpdates = [];
+  const portraitUpdates = [];
   let scene = '';
   let text = raw.replace(/<npc\b([^>]*)>([\s\S]*?)<\/npc>/gi, (_, attrs, body) => {
     const u = { name: attr(attrs, 'name'), aliases: attr(attrs, 'aliases'), color: attr(attrs, 'color'), fields: {} };
@@ -1773,13 +1837,49 @@ function parseReply(raw) {
     updates.push(u);
     return '';
   });
+  text = text.replace(/<portrait\b([^>]*?)(?:\/>|>([\s\S]*?)<\/portrait>)/gi, (_, attrs) => {
+    const pu = {
+      who: attr(attrs, 'who') || attr(attrs, 'name'),
+      face: attr(attrs, 'face').toLowerCase(),
+      dress: attr(attrs, 'dress').toLowerCase(),
+      blush: attr(attrs, 'blush'),
+      wearing: attr(attrs, 'wearing'),
+      mess: attr(attrs, 'mess')
+    };
+    if (pu.who) portraitUpdates.push(pu);
+    return '';
+  });
   text = text.replace(/<sim>([\s\S]*?)<\/sim>/gi, (_, body) => {
     if (typeof parseSimBody === 'function') simUpdates.push(...parseSimBody(body));
     return '';
   });
   text = text.replace(/<scene>([\s\S]*?)<\/scene>/gi, (_, s) => { scene = s.trim(); return ''; });
-  text = text.replace(/<\/?(npc|scene|sim)\b[^>]*>/gi, '').trim();
-  return { text, updates, scene, simUpdates };
+  text = text.replace(/<\/?(npc|scene|sim|portrait)\b[^>]*>/gi, '').trim();
+  return { text, updates, scene, simUpdates, portraitUpdates };
+}
+
+function applyPortraitUpdate(u) {
+  if (!u || !u.who) return null;
+  const n = findNpc(u.who);
+  if (!n) return null;
+  const p = n.portrait = normalizeNpcPortrait(n.portrait);
+  const changed = [];
+  if (u.face && PORTRAIT_FACES.includes(u.face) && p.face !== u.face) { p.face = u.face; changed.push(u.face); }
+  if (u.dress && PORTRAIT_DRESS.includes(u.dress) && p.dress !== u.dress) { p.dress = u.dress; changed.push(u.dress); }
+  if (u.blush !== undefined && u.blush !== '') {
+    const b = Math.max(0, Math.min(1, Number(u.blush)));
+    if (!Number.isNaN(b) && p.blush !== b) { p.blush = b; }
+  }
+  if (u.wearing !== undefined && u.wearing !== '') {
+    const w = String(u.wearing).trim();
+    if (w && w !== p.wearing) { p.wearing = w; changed.push('outfit'); }
+  }
+  if (u.mess !== undefined && u.mess !== '') {
+    const spots = String(u.mess).toLowerCase().split(/[,\s]+/).filter(x => PORTRAIT_MESS.includes(x));
+    p.mess = [...new Set(spots)];
+  }
+  if (!changed.length) return null;
+  return { name: n.name, kind: changed.join(', '), portrait: true };
 }
 
 function applyUpdate(u) {
@@ -1811,11 +1911,21 @@ function expandScene(scene) {
   const simHints = !!(state.sim && state.sim.enabled && state.sim.sceneHints);
   const loc = simHints && typeof currentLocation === 'function' ? currentLocation() : null;
   const hasAttire = simHints && /\b(wearing|dressed|bikini|swimsuit|swimwear|towel|robe|yukata|kimono|pajama|lingerie|underwear|nude|naked|topless|undressed|unclothed|bare|gown|suit|uniform|apron)\b/i.test(out);
-  const people = [{ names: [state.userName], look: state.userLook }, ...state.npcs.map(n => ({ names: [n.name, ...(n.aliases || [])], look: n.appearance }))];
+  const people = [{ names: [state.userName], look: state.userLook, portrait: null }, ...state.npcs.map(n => ({ names: [n.name, ...(n.aliases || [])], look: n.appearance, portrait: n.portrait }))];
   for (const p of people) {
     let look = String(p.look || '').trim().replace(/\s+/g, ' ').slice(0, 400);
     if (!look) continue;
-    if (simHints) {
+    const pr = p.portrait;
+    const hasPortraitOutfit = pr && (pr.dress === 'nude' || pr.dress === 'under' || pr.wearing);
+    if (!hasAttire && hasPortraitOutfit) {
+      const clothing = pr.dress === 'nude'
+        ? (pr.wearing ? `nude, wearing ${pr.wearing}` : 'nude')
+        : pr.dress === 'under'
+          ? (pr.wearing ? `in underwear, ${pr.wearing}` : 'in underwear')
+          : `wearing ${pr.wearing}`;
+      if (/usually wears .*$/i.test(look)) look = look.replace(/usually wears .*$/i, clothing);
+      else look += `, ${clothing}`;
+    } else if (simHints) {
       if (hasAttire) {
         look = look.replace(/,?\s*usually wears .*$/i, '').trim();
       } else if (loc && loc.dress) {
@@ -1888,6 +1998,284 @@ async function rewriteScenePrompt() {
   }
 }
 
+/* ---- js/portraits.js ---- */
+/* ---------- Layer Lines portraits (separate from scene images) ----------
+   Loads the shared 2D portrait kit from a configured Layer Lines /kit/v1/ endpoint
+   (or a Worker proxy such as hollowmere-sync). Optional passphrase is kept only in
+   localStorage (tl_kit_pass), never exported in story JSON. */
+
+let portraitKit = null; /* { base, passKey, kit, fromGuest, looks, layers, loading } */
+let portraitGen = 0;
+
+const PORTRAIT_COLORS = {
+  black: '#222222', charcoal: '#383b42', grey: '#8a8d93', gray: '#8a8d93', silver: '#c8ccd4', white: '#f2f0ea', ivory: '#f1e6cf', cream: '#efe6c8',
+  red: '#cc2222', crimson: '#a3203a', burgundy: '#6d1a2c', wine: '#6d1a2c', maroon: '#6d1a2c', pink: '#f0a0c0', rose: '#d97a9a',
+  orange: '#d4881e', gold: '#d9a94e', yellow: '#e5c135', amber: '#d4881e',
+  green: '#1f8a4c', emerald: '#1f8a4c', sage: '#6c9274', olive: '#5a6b3e', teal: '#2f9a90',
+  blue: '#2d5da8', navy: '#1f2f5a', azure: '#3a7bd5', cyan: '#3eb8c8', sky: '#7fb7e6',
+  purple: '#6a3d9a', violet: '#6a3d9a', lavender: '#b9a2e0', lilac: '#c5b0e8', plum: '#68325a', indigo: '#3b2f7a',
+  brown: '#6b4a2e', tan: '#b58d63', beige: '#d8c3a5', khaki: '#a8966e'
+};
+
+function kitBaseUrl() {
+  let u = String((state && state.cfg && state.cfg.kitUrl) || '').trim();
+  if (!u) return '';
+  if (!u.endsWith('/')) u += '/';
+  return u;
+}
+
+function kitHeaders() {
+  const p = String(kitPass || '').trim();
+  if (!p) return null;
+  const idx = p.indexOf(':');
+  if (idx > 0 && /^[A-Za-z0-9-]+$/.test(p.slice(0, idx).trim())) {
+    const h = {};
+    h[p.slice(0, idx).trim()] = p.slice(idx + 1).trim();
+    return h;
+  }
+  return { Authorization: 'Bearer ' + p };
+}
+
+async function importKitModule(url, headers) {
+  if (!headers) return import(url);
+  const r = await fetch(url, { headers });
+  if (!r.ok) throw new Error(`${url.split('/').pop()}: HTTP ${r.status}`);
+  const src = await r.text();
+  const blobUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+  try { return await import(blobUrl); }
+  finally { URL.revokeObjectURL(blobUrl); }
+}
+
+async function ensurePortraitKit(force = false) {
+  const base = kitBaseUrl();
+  if (!base) return null;
+  const headers = kitHeaders();
+  const passKey = headers ? JSON.stringify(headers) : '';
+  if (!force && portraitKit && portraitKit.base === base && portraitKit.passKey === passKey) {
+    if (portraitKit.loading) return portraitKit.loading;
+    return portraitKit;
+  }
+  const entry = { base, passKey, kit: null, fromGuest: null, looks: {}, layers: 0, loading: null };
+  portraitKit = entry;
+  entry.loading = (async () => {
+    const kit = await importKitModule(new URL('portrait-kit.js', base).href, headers);
+    await kit.loadKit(base, headers ? { headers } : {});
+    let looks = {};
+    try { looks = await kit.loadLooks(); } catch (e) { looks = {}; }
+    let fromGuest = null;
+    try { fromGuest = await importKitModule(new URL('from-guest.js', base).href, headers); } catch (e) { fromGuest = null; }
+    entry.kit = kit;
+    entry.fromGuest = fromGuest;
+    entry.looks = looks || {};
+    entry.layers = kit.kitLayers().length;
+    entry.loading = null;
+    return entry;
+  })();
+  try {
+    return await entry.loading;
+  } catch (e) {
+    if (portraitKit === entry) portraitKit = null;
+    throw e;
+  }
+}
+
+function portraitLightNow() {
+  if (state.sim && state.sim.enabled) {
+    const p = typeof currentPeriod === 'function' ? currentPeriod() : '';
+    if (p === 'Evening') return 'evening';
+    if (p === 'Night') return 'lamp';
+  }
+  return 'day';
+}
+
+function portraitKeyFor(npc) {
+  if (!npc) return '';
+  if (npc.portrait && npc.portrait.key) return npc.portrait.key;
+  if (npc.source && String(npc.source).startsWith('lantern:')) return String(npc.source).slice(8);
+  return '';
+}
+
+function findColorInText(text, fallback) {
+  const words = String(text || '').toLowerCase().split(/[^a-z]+/);
+  for (let i = words.length - 1; i >= 0; i--) {
+    if (PORTRAIT_COLORS[words[i]]) return PORTRAIT_COLORS[words[i]];
+  }
+  return fallback || '#8a8a8a';
+}
+
+/* Map short free-text current clothing phrases onto available Layer Lines wear items. */
+function parseWearingToKit(text, baseSpec, kit) {
+  const raw = String(text || '').trim();
+  if (!raw || !kit || !baseSpec || !baseSpec.build) return null;
+  const avail = new Set(kit.kitLayers());
+  const has = item => avail.has(`wear_${item}_${baseSpec.build}`);
+  const parts = raw.toLowerCase().split(/,|\band\b|;/).map(s => s.trim()).filter(Boolean);
+  const out = [];
+  const used = new Set();
+  const add = (item, phrase, defColor, stay = 'dressed') => {
+    if (!item || used.has(item) || !has(item)) return;
+    used.add(item);
+    out.push({ item, color: findColorInText(phrase, defColor), stay });
+  };
+  for (const seg of parts) {
+    if (/tights|leggings/.test(seg)) add('legs_tights', seg, '#222222', 'always');
+    else if (/stockings|thigh[- ]?highs/.test(seg)) add('legs_stockings', seg, '#222222', 'always');
+    else if (/gloves/.test(seg)) {
+      const long = /long|elbow|opera/.test(seg);
+      const fl = /fingerless/.test(seg);
+      add(`gloves_${long ? 'long' : 'short'}${fl ? '_fingerless' : ''}`, seg, '#222222', 'always');
+    } else if (/bodysuit|leotard|swimsuit|catsuit/.test(seg)) add('dress_bodysuit', seg, '#383b42');
+    else if (/gown|kimono|yukata|long dress|floor[- ]length dress/.test(seg)) add('dress_gown', seg, '#6d1a2c');
+    else if (/\bdress\b/.test(seg)) add('dress_mini', seg, '#6d1a2c');
+    else if (/tunic/.test(seg)) add('top_tunic', seg, '#f2f0ea');
+    else if (/crop/.test(seg)) add(/loose/.test(seg) ? 'top_crop_loose' : 'top_crop', seg, '#f2f0ea');
+    else if (/blouse|button[- ]up|dress shirt/.test(seg)) {
+      const item = /open/.test(seg) ? 'top_blouse_open' : /loose/.test(seg) ? 'top_blouse_loose' : /short/.test(seg) ? 'top_blouse_short' : /rolled/.test(seg) ? 'top_blouse_rolled' : 'top_blouse_long';
+      add(item, seg, '#f2f0ea');
+    } else if (/\bshirt\b|\btop\b|tank|camisole|sweater/.test(seg)) {
+      add(/short|tank|camisole|fitted|sleeveless/.test(seg) ? 'top_fitted' : 'top_blouse_long', seg, '#f2f0ea');
+    } else if (/shorts/.test(seg)) add('shorts_short', seg, '#2d5da8');
+    else if (/pants|trousers|jeans|slacks/.test(seg)) add('pants_fitted', seg, '#2d5da8');
+    else if (/skirt/.test(seg)) add(/knee|midi|long|pleated/.test(seg) ? 'skirt_knee' : 'skirt_mini', seg, '#1f2f5a');
+    else if (/robe|haori/.test(seg)) add('outer_robe', seg, '#3b2f7a');
+    else if (/vest/.test(seg)) add('outer_vest', seg, '#383b42');
+    else if (/coat|trench/.test(seg)) add('outer_coat', seg, '#383b42');
+    else if (/jacket|blazer|cardigan/.test(seg)) add(/crop|short/.test(seg) ? 'outer_jacket_crop' : 'outer_jacket', seg, '#383b42');
+    else if (/apron/.test(seg)) add('outer_apron', seg, '#f2f0ea');
+    else if (/cape|cloak/.test(seg)) add('outer_cape', seg, '#383b42');
+    else if (/sash|obi/.test(seg)) add('belt_sash', seg, '#383b42');
+    else if (/belt/.test(seg)) add('belt_plain', seg, '#3a2c24');
+  }
+  return out.length ? out : null;
+}
+
+function portraitSpecFor(npc, pk) {
+  if (!npc) return null;
+  const p = npc.portrait = normalizeNpcPortrait(npc.portrait);
+  let base = null;
+  if (p.spec && p.spec.build) {
+    base = clone(p.spec);
+  } else if (pk) {
+    const key = portraitKeyFor(npc);
+    if (key && pk.looks && pk.looks[key]) {
+      base = clone(pk.looks[key]);
+    } else if (key && pk.fromGuest && typeof pk.fromGuest.specFor === 'function' && typeof lanternData !== 'undefined' && lanternData && lanternData.chars && lanternData.chars[key]) {
+      const built = pk.fromGuest.specFor(lanternData.chars[key]);
+      if (built) base = clone(built);
+    }
+  }
+  if (!base) return null;
+  if (p.wear && p.wear.length) {
+    base.wear = clone(p.wear);
+  } else if (p.wearing && pk && pk.kit) {
+    const parsed = parseWearingToKit(p.wearing, base, pk.kit);
+    if (parsed) base.wear = parsed;
+  }
+  return base;
+}
+
+function portraitLookFor(npc) {
+  const p = npc.portrait = normalizeNpcPortrait(npc.portrait);
+  const look = {
+    face: p.face || 'plain',
+    dress: p.dress || 'dressed',
+    light: portraitLightNow()
+  };
+  if (p.blush !== null && p.blush !== undefined) look.blush = p.blush;
+  if (p.mess && p.mess.length) look.mess = p.mess;
+  return look;
+}
+
+function setPortraitStatus(msg) {
+  const el = byId('portraitStatus');
+  if (el) el.textContent = msg ? '· ' + msg : '';
+  const st = byId('kitStatus');
+  if (st) st.textContent = msg || '';
+}
+
+async function connectPortraitKit() {
+  const base = kitBaseUrl();
+  if (!base) {
+    setPortraitStatus('Enter a Layer Lines kit URL first (e.g. https:' + '/' + '/your-worker/kit/v1/).');
+    return;
+  }
+  setPortraitStatus('Connecting…');
+  try {
+    const pk = await ensurePortraitKit(true);
+    const lookCount = Object.keys(pk.looks || {}).length;
+    setPortraitStatus(`Connected: ${pk.layers} layers, ${lookCount} looks.`);
+    if (typeof refreshPortraits === 'function') await refreshPortraits(true);
+  } catch (e) {
+    setPortraitStatus('⚠ ' + (e.message || 'Could not load kit'));
+  }
+}
+
+async function refreshPortraits(openPanel = false) {
+  const wrap = byId('portraitWrap');
+  const grid = byId('portraits');
+  if (!wrap || !grid) return;
+  const gen = ++portraitGen;
+  const list = activeNpcs(state.messages);
+  if (openPanel) { wrap.hidden = false; wrap.open = true; }
+  if (!list.length) {
+    grid.innerHTML = '<div class="hint">No active characters in scene yet.</div>';
+    setPortraitStatus('');
+    return;
+  }
+  const base = kitBaseUrl();
+  let pk = null;
+  if (base) {
+    try {
+      pk = await ensurePortraitKit(false);
+    } catch (e) {
+      if (gen !== portraitGen) return;
+      setPortraitStatus('⚠ Kit unreachable: ' + (e.message || 'error'));
+    }
+  } else {
+    setPortraitStatus('No kit URL set in Setup → Portraits');
+  }
+  if (gen !== portraitGen) return;
+  wrap.hidden = false;
+  if (pk) setPortraitStatus(`${list.length} active`);
+  grid.innerHTML = '';
+  for (const npc of list) {
+    const p = npc.portrait = normalizeNpcPortrait(npc.portrait);
+    const card = document.createElement('div');
+    card.className = 'portraitCard';
+    card.style.borderColor = validColor(npc.color) || 'var(--line)';
+    const initial = escText((npc.name || '?').trim().charAt(0).toUpperCase());
+    const outfitLabel = p.dress === 'nude' ? 'nude' : p.dress === 'under' ? 'underwear' : (p.wearing || 'dressed');
+    const faceOpts = PORTRAIT_FACES.map(f => `<option value="${f}"${p.face === f ? ' selected' : ''}>${f}</option>`).join('');
+    const dressOpts = PORTRAIT_DRESS.map(d => `<option value="${d}"${p.dress === d ? ' selected' : ''}>${d}</option>`).join('');
+    card.innerHTML = `<div class="portraitFrame"><span class="portraitFallback" style="color:${validColor(npc.color) || 'var(--muted)'}">${initial}</span></div>
+<div class="portraitMeta"><b style="color:${validColor(npc.color) || 'var(--ink)'}">${escText(npc.name)}</b><small>${escText(outfitLabel)}</small></div>
+<div class="portraitCtrls"><select data-pf="face" aria-label="Expression">${faceOpts}</select><select data-pf="dress" aria-label="Dress">${dressOpts}</select></div>`;
+    const frame = card.querySelector('.portraitFrame');
+    card.querySelectorAll('[data-pf]').forEach(sel => {
+      sel.onchange = () => {
+        p[sel.dataset.pf] = sel.value;
+        save();
+        renderNpcs();
+        refreshPortraits();
+      };
+    });
+    grid.append(card);
+    if (pk && pk.kit) {
+      const spec = portraitSpecFor(npc, pk);
+      if (spec) {
+        const look = portraitLookFor(npc);
+        pk.kit.pictureUrl(spec, look).then(url => {
+          if (gen !== portraitGen || !url) return;
+          frame.innerHTML = `<img src="${url}" alt="${esc(npc.name)}">`;
+        }).catch(() => {});
+      } else {
+        const fb = frame.querySelector('.portraitFallback');
+        if (fb) fb.title = 'No matching look in kit looks.json';
+      }
+    }
+  }
+}
+
 /* ---- js/chat.js ---- */
 /* ---------- Chat & swipes ---------- */
 function showSwipe(m, idx, isLast) {
@@ -1898,7 +2286,8 @@ function showSwipe(m, idx, isLast) {
     if (m.prevSim) state.sim = clone(m.prevSim);
     const npcNotes = (sw.updates || []).map(applyUpdate).filter(Boolean);
     const simNotes = typeof applySimUpdate === 'function' ? (sw.simUpdates || []).map(applySimUpdate).filter(Boolean) : [];
-    sw.notes = npcNotes.concat(simNotes);
+    const portraitNotes = typeof applyPortraitUpdate === 'function' ? (sw.portraitUpdates || []).map(applyPortraitUpdate).filter(Boolean) : [];
+    sw.notes = npcNotes.concat(simNotes, portraitNotes);
   }
   m.text = sw.text; m.notes = sw.notes; m.scene = sw.scene;
   if (isLast) setScene(sw.scene);
@@ -1917,8 +2306,8 @@ async function reply(asSwipe = false) {
     state.npcs = clone(base);
     state.sim = clone(baseSim);
     const raw = await gemini(systemPrompt(history), asContents(history));
-    const { text, updates, scene, simUpdates } = parseReply(raw);
-    const sw = { text: text || '(empty reply)', notes: [], scene, updates, simUpdates };
+    const { text, updates, scene, simUpdates, portraitUpdates } = parseReply(raw);
+    const sw = { text: text || '(empty reply)', notes: [], scene, updates, simUpdates, portraitUpdates };
     if (asSwipe) {
       if (!last.swipes) { last.swipes = [swipeOf(last)]; last.swipeIdx = 0; }
       last.prevNpcs = base;
@@ -1932,6 +2321,7 @@ async function reply(asSwipe = false) {
       showSwipe(m, 0, true);
     }
     if (scene && state.cfg.autoImage) drawImages(state.lastScene);
+    if (state.cfg.autoPortraits && typeof refreshPortraits === 'function') refreshPortraits();
     save(); render(); renderNpcs(); if (typeof renderSim === 'function') renderSim(); setStatus('');
     if (state.messages.length - state.summarizedUpTo > state.cfg.compactAt) {
       try { await compact(); } catch (e) { setStatus('Compaction skipped: ' + e.message); }
@@ -2110,11 +2500,22 @@ ${schedHtml}
 <details class="simSecret"><summary>GM Secret (click to reveal)</summary><textarea data-nsf="secret" rows="2">${escText(ns.secret)}</textarea></details>
 </details>`;
     }
+    const np = normalizeNpcPortrait(n.portrait);
+    const keyHint = np.key || (n.source && String(n.source).startsWith('lantern:') ? String(n.source).slice(8) : '');
+    const portraitHtml = `<details class="portraitNpcBox"><summary>Portrait &amp; current clothing${keyHint ? ` (${escText(keyHint)})` : ''}</summary>
+<div class="row" style="margin-top:6px">
+  <div><label>Expression</label><select data-npf="face">${PORTRAIT_FACES.map(f => `<option value="${f}"${np.face === f ? ' selected' : ''}>${f}</option>`).join('')}</select></div>
+  <div><label>Dress</label><select data-npf="dress">${PORTRAIT_DRESS.map(d => `<option value="${d}"${np.dress === d ? ' selected' : ''}>${d}</option>`).join('')}</select></div>
+  <div><label>Kit key (optional)</label><input data-npf="key" value="${esc(np.key)}" placeholder="${esc(keyHint || 'e.g. hinata')}"></div>
+</div>
+<label>Current clothing (used by portrait &amp; prompt scaffolding)</label>
+<input data-npf="wearing" value="${esc(np.wearing)}" placeholder="e.g. white blouse, navy mini skirt">
+</details>`;
     d.innerHTML = `<div class="row"><input type="color" data-f="color" value="${esc(n.color)}"><input data-f="name" value="${esc(n.name)}"><button data-rm class="mini">✕</button></div>
 <div class="row" style="margin-top:6px"><label class="inline"><input type="checkbox" data-f="pinned" ${n.pinned ? 'checked' : ''}> always in prompt</label><label class="inline"><input type="checkbox" data-f="locked" ${n.locked ? 'checked' : ''}> lock</label></div>
 <label>Aliases (comma-separated)</label><input data-f="aliases" value="${esc((n.aliases || []).join(', '))}">
 ${FIELDS.map(f => `<label>${cap(f)}</label><textarea data-f="${f}" rows="${f === 'history' ? 4 : 2}">${escText(n[f])}</textarea>`).join('')}
-${simHtml}${pending}`;
+${portraitHtml}${simHtml}${pending}`;
     if (simOn) {
       const ns = typeof ensureNpcSim === 'function' ? ensureNpcSim(n) : (n.sim || blankNpcSim());
       for (let pi = 0; pi < 4; pi++) {
@@ -2123,6 +2524,14 @@ ${simHtml}${pending}`;
       }
     }
     const onEdit = e => {
+      const npf = e.target.dataset.npf;
+      if (npf) {
+        n.portrait = normalizeNpcPortrait(n.portrait);
+        n.portrait[npf] = e.target.value;
+        save();
+        if (typeof refreshPortraits === 'function' && !byId('portraitWrap').hidden) refreshPortraits();
+        return;
+      }
       const nsp = e.target.dataset.nsp;
       if (nsp !== undefined) {
         const ns = ensureNpcSim(n);
@@ -2180,6 +2589,8 @@ function bindFields() {
     };
   });
   byId('apiKey').value = apiKey;
+  const kp = byId('kitPass');
+  if (kp) kp.value = kitPass;
   byId('imgPrompt').value = state.lastScene || '';
 }
 
@@ -2726,6 +3137,13 @@ byId('input').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); byId('send').click(); }
 });
 byId('regen').onclick = () => reply(true);
+byId('portraitBtn').onclick = () => {
+  const wrap = byId('portraitWrap');
+  if (!wrap) return;
+  if (wrap.hidden) refreshPortraits(true);
+  else wrap.hidden = true;
+};
+byId('portraitRefresh').onclick = e => { e.preventDefault(); e.stopPropagation(); refreshPortraits(true); };
 byId('imgBtn').onclick = () => { byId('imgBar').hidden = !byId('imgBar').hidden; };
 byId('imgGen').onclick = () => drawImages(byId('imgPrompt').value);
 byId('imgRewrite').onclick = rewriteScenePrompt;
@@ -2772,6 +3190,8 @@ byId('log').onclick = e => {
 byId('openSettings').onclick = () => { bindFields(); renderScenarios(true); renderLore(); renderNpcs(); renderVault(); byId('sysPreview').textContent = ''; byId('drawer').classList.add('open'); };
 byId('closeSettings').onclick = () => { byId('drawer').classList.remove('open'); if (!state.messages.length) { greet(); save(); } render(); };
 byId('apiKey').oninput = () => { apiKey = byId('apiKey').value.trim(); try { localStorage.setItem(KEY_STORE, apiKey); } catch (e) {} };
+byId('kitPass').oninput = () => { kitPass = byId('kitPass').value.trim(); try { localStorage.setItem(KIT_PASS_STORE, kitPass); } catch (e) {} };
+byId('kitTestBtn').onclick = () => connectPortraitKit();
 byId('previewSys').onclick = () => { byId('sysPreview').textContent = systemPrompt(); };
 byId('resetSys').onclick = () => {
   if (!confirm('Replace your system prompt with the default?')) return;
@@ -2867,6 +3287,7 @@ byId('newChat').onclick = () => {
     if (typeof resolveSchedules === 'function') resolveSchedules();
   }
   byId('scene').innerHTML = ''; byId('sceneWrap').hidden = true;
+  byId('portraits').innerHTML = ''; byId('portraitWrap').hidden = true;
   greet(); save(); bindFields(); renderNpcs(); renderVault(); if (typeof renderSim === 'function') renderSim(); render();
 };
 
@@ -2894,6 +3315,7 @@ byId('lanternImport').onclick = () => {
 if (typeof initSimEvents === 'function') initSimEvents();
 if (typeof resolveSchedules === 'function') resolveSchedules();
 greet(); save(); bindFields(); renderScenarios(true); renderLore(); renderNpcs(); renderVault(); if (typeof renderSim === 'function') renderSim(); render();
+if (state.cfg.autoPortraits && kitBaseUrl()) refreshPortraits(false);
 if (!apiKey) byId('openSettings').click();
 
 })();

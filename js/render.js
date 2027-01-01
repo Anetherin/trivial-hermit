@@ -114,11 +114,22 @@ ${schedHtml}
 <details class="simSecret"><summary>GM Secret (click to reveal)</summary><textarea data-nsf="secret" rows="2">${escText(ns.secret)}</textarea></details>
 </details>`;
     }
+    const np = normalizeNpcPortrait(n.portrait);
+    const keyHint = np.key || (n.source && String(n.source).startsWith('lantern:') ? String(n.source).slice(8) : '');
+    const portraitHtml = `<details class="portraitNpcBox"><summary>Portrait &amp; current clothing${keyHint ? ` (${escText(keyHint)})` : ''}</summary>
+<div class="row" style="margin-top:6px">
+  <div><label>Expression</label><select data-npf="face">${PORTRAIT_FACES.map(f => `<option value="${f}"${np.face === f ? ' selected' : ''}>${f}</option>`).join('')}</select></div>
+  <div><label>Dress</label><select data-npf="dress">${PORTRAIT_DRESS.map(d => `<option value="${d}"${np.dress === d ? ' selected' : ''}>${d}</option>`).join('')}</select></div>
+  <div><label>Kit key (optional)</label><input data-npf="key" value="${esc(np.key)}" placeholder="${esc(keyHint || 'e.g. hinata')}"></div>
+</div>
+<label>Current clothing (used by portrait &amp; prompt scaffolding)</label>
+<input data-npf="wearing" value="${esc(np.wearing)}" placeholder="e.g. white blouse, navy mini skirt">
+</details>`;
     d.innerHTML = `<div class="row"><input type="color" data-f="color" value="${esc(n.color)}"><input data-f="name" value="${esc(n.name)}"><button data-rm class="mini">✕</button></div>
 <div class="row" style="margin-top:6px"><label class="inline"><input type="checkbox" data-f="pinned" ${n.pinned ? 'checked' : ''}> always in prompt</label><label class="inline"><input type="checkbox" data-f="locked" ${n.locked ? 'checked' : ''}> lock</label></div>
 <label>Aliases (comma-separated)</label><input data-f="aliases" value="${esc((n.aliases || []).join(', '))}">
 ${FIELDS.map(f => `<label>${cap(f)}</label><textarea data-f="${f}" rows="${f === 'history' ? 4 : 2}">${escText(n[f])}</textarea>`).join('')}
-${simHtml}${pending}`;
+${portraitHtml}${simHtml}${pending}`;
     if (simOn) {
       const ns = typeof ensureNpcSim === 'function' ? ensureNpcSim(n) : (n.sim || blankNpcSim());
       for (let pi = 0; pi < 4; pi++) {
@@ -127,6 +138,14 @@ ${simHtml}${pending}`;
       }
     }
     const onEdit = e => {
+      const npf = e.target.dataset.npf;
+      if (npf) {
+        n.portrait = normalizeNpcPortrait(n.portrait);
+        n.portrait[npf] = e.target.value;
+        save();
+        if (typeof refreshPortraits === 'function' && !byId('portraitWrap').hidden) refreshPortraits();
+        return;
+      }
       const nsp = e.target.dataset.nsp;
       if (nsp !== undefined) {
         const ns = ensureNpcSim(n);
@@ -184,6 +203,8 @@ function bindFields() {
     };
   });
   byId('apiKey').value = apiKey;
+  const kp = byId('kitPass');
+  if (kp) kp.value = kitPass;
   byId('imgPrompt').value = state.lastScene || '';
 }
 

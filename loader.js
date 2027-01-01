@@ -16,6 +16,7 @@
     'js/prompt.js',
     'js/tags.js',
     'js/images.js',
+    'js/portraits.js',
     'js/chat.js',
     'js/render.js',
     'js/lantern.js',

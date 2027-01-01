@@ -10,8 +10,21 @@ button:disabled{opacity:.5}
 button.mini{flex:0 0 auto;padding:4px 9px}
 input,textarea,select{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
 input[type=color]{flex:0 0 44px;width:44px;height:36px;padding:2px}
-#sceneWrap{margin:8px 0}
-#sceneWrap summary{cursor:pointer;font-size:12px;color:var(--muted)}
+#sceneWrap,#portraitWrap{margin:8px 0}
+#sceneWrap summary,#portraitWrap summary{cursor:pointer;font-size:12px;color:var(--muted)}
+#portraitWrap summary button{margin-left:6px;padding:1px 7px;font-size:11px}
+#portraits{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:8px;margin-top:6px}
+.portraitCard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px}
+.portraitFrame{aspect-ratio:4/5;background:var(--bg);border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.portraitFrame img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block}
+.portraitFallback{font-size:28px;font-weight:700;opacity:.7}
+.portraitMeta{display:flex;flex-direction:column;line-height:1.2}
+.portraitMeta b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.portraitMeta small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.portraitCtrls{display:flex;gap:4px}
+.portraitCtrls select{padding:2px 4px;font-size:11px;background:var(--bg);min-width:0}
+.portraitNpcBox{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
+.portraitNpcBox > summary{cursor:pointer;color:var(--muted);font-size:12px}
 #scene{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:6px}
 .shot{border-radius:10px;overflow:hidden;max-height:45vh}
 #imgBar{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0}

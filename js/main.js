@@ -13,6 +13,13 @@ byId('input').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); byId('send').click(); }
 });
 byId('regen').onclick = () => reply(true);
+byId('portraitBtn').onclick = () => {
+  const wrap = byId('portraitWrap');
+  if (!wrap) return;
+  if (wrap.hidden) refreshPortraits(true);
+  else wrap.hidden = true;
+};
+byId('portraitRefresh').onclick = e => { e.preventDefault(); e.stopPropagation(); refreshPortraits(true); };
 byId('imgBtn').onclick = () => { byId('imgBar').hidden = !byId('imgBar').hidden; };
 byId('imgGen').onclick = () => drawImages(byId('imgPrompt').value);
 byId('imgRewrite').onclick = rewriteScenePrompt;
@@ -59,6 +66,8 @@ byId('log').onclick = e => {
 byId('openSettings').onclick = () => { bindFields(); renderScenarios(true); renderLore(); renderNpcs(); renderVault(); byId('sysPreview').textContent = ''; byId('drawer').classList.add('open'); };
 byId('closeSettings').onclick = () => { byId('drawer').classList.remove('open'); if (!state.messages.length) { greet(); save(); } render(); };
 byId('apiKey').oninput = () => { apiKey = byId('apiKey').value.trim(); try { localStorage.setItem(KEY_STORE, apiKey); } catch (e) {} };
+byId('kitPass').oninput = () => { kitPass = byId('kitPass').value.trim(); try { localStorage.setItem(KIT_PASS_STORE, kitPass); } catch (e) {} };
+byId('kitTestBtn').onclick = () => connectPortraitKit();
 byId('previewSys').onclick = () => { byId('sysPreview').textContent = systemPrompt(); };
 byId('resetSys').onclick = () => {
   if (!confirm('Replace your system prompt with the default?')) return;
@@ -154,6 +163,7 @@ byId('newChat').onclick = () => {
     if (typeof resolveSchedules === 'function') resolveSchedules();
   }
   byId('scene').innerHTML = ''; byId('sceneWrap').hidden = true;
+  byId('portraits').innerHTML = ''; byId('portraitWrap').hidden = true;
   greet(); save(); bindFields(); renderNpcs(); renderVault(); if (typeof renderSim === 'function') renderSim(); render();
 };
 
@@ -181,4 +191,5 @@ byId('lanternImport').onclick = () => {
 if (typeof initSimEvents === 'function') initSimEvents();
 if (typeof resolveSchedules === 'function') resolveSchedules();
 greet(); save(); bindFields(); renderScenarios(true); renderLore(); renderNpcs(); renderVault(); if (typeof renderSim === 'function') renderSim(); render();
+if (state.cfg.autoPortraits && kitBaseUrl()) refreshPortraits(false);
 if (!apiKey) byId('openSettings').click();

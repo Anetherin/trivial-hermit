@@ -3,8 +3,11 @@ const QUOTE = String.fromCharCode(34);
 const API_BASE = 'https:' + '/' + '/generativelanguage.googleapis.com/v1beta/models';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clone = x => JSON.parse(JSON.stringify(x));
-const KEY_STORE = 'tl_key', STATE_STORE = 'tl_state';
+const KEY_STORE = 'tl_key', KIT_PASS_STORE = 'tl_kit_pass', STATE_STORE = 'tl_state';
 const FIELDS = ['appearance', 'personality', 'history', 'status'];
+const PORTRAIT_FACES = ['plain', 'smile', 'happy', 'flustered', 'annoyed', 'sad', 'surprised', 'blush', 'worried', 'stern', 'crying', 'tired', 'flirty', 'smug', 'kiss', 'breathless', 'climax'];
+const PORTRAIT_DRESS = ['dressed', 'under', 'nude'];
+const PORTRAIT_MESS = ['face', 'chest', 'thighs'];
 const PERIODS = ['Morning', 'Afternoon', 'Evening', 'Night'];
 const PERIOD_LIGHT = {
   Morning: 'crisp morning sunlight, soft golden shadows',
@@ -46,6 +49,21 @@ function blankNpcSim() {
   return { affinity: 0, trust: 0, tension: 0, mood: '', secret: '', schedule: ['', '', '', ''], loc: '', overrideLoc: '', overrideKey: '' };
 }
 
+function blankNpcPortrait() {
+  return { key: '', face: 'plain', dress: 'dressed', blush: null, wearing: '', wear: null, spec: null, mess: [] };
+}
+function normalizeNpcPortrait(raw) {
+  const p = Object.assign(blankNpcPortrait(), (raw && typeof raw === 'object') ? raw : {});
+  p.key = String(p.key || '').trim();
+  p.face = PORTRAIT_FACES.includes(p.face) ? p.face : 'plain';
+  p.dress = PORTRAIT_DRESS.includes(p.dress) ? p.dress : 'dressed';
+  p.blush = (p.blush === null || p.blush === undefined || p.blush === '') ? null : Math.max(0, Math.min(1, Number(p.blush) || 0));
+  p.wearing = String(p.wearing || '').trim();
+  p.wear = Array.isArray(p.wear) ? p.wear.filter(w => w && w.item).map(w => ({ item: String(w.item), color: String(w.color || '#8a8a8a'), stay: w.stay ? String(w.stay) : 'dressed' })) : null;
+  p.spec = (p.spec && typeof p.spec === 'object' && p.spec.build) ? clone(p.spec) : null;
+  p.mess = Array.isArray(p.mess) ? p.mess.filter(x => PORTRAIT_MESS.includes(x)) : [];
+  return p;
+}
 const defaults = () => ({
   v: 6,
   model: 'gemini-flash-latest',
@@ -59,7 +77,7 @@ const defaults = () => ({
   sim: defaultSim(),
   messages: [], summary: '', summarizedUpTo: 0, vault: [],
   npcs: [], lastScene: '',
-  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, autoImage: false, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
+  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, portraitTags: false, autoImage: false, autoPortraits: false, kitUrl: '', imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
     recall: true, recallK: 3, recallMin: 1 }
 });
 
@@ -73,7 +91,7 @@ function nextColor(s = state) {
   return PALETTE.find(c => !used.has(c)) || PALETTE[s.npcs.length % PALETTE.length];
 }
 function blankNpc(name) {
-  const n = { name: name || 'New character', aliases: [], color: '', pinned: false, locked: false, pending: null, sim: blankNpcSim() };
+  const n = { name: name || 'New character', aliases: [], color: '', pinned: false, locked: false, pending: null, sim: blankNpcSim(), portrait: blankNpcPortrait() };
   FIELDS.forEach(f => n[f] = '');
   return n;
 }
@@ -81,7 +99,7 @@ function blankLore(title) {
   return { title: title || 'New entry', keys: [], pinned: false, enabled: true, content: '' };
 }
 function swipeOf(m) {
-  return { text: m.text || '', notes: m.notes || [], scene: m.scene || '', updates: [], simUpdates: [] };
+  return { text: m.text || '', notes: m.notes || [], scene: m.scene || '', updates: [], simUpdates: [], portraitUpdates: [] };
 }
 
 function migrate(raw) {
@@ -178,12 +196,16 @@ function migrate(raw) {
     nsim.overrideLoc = String(nsim.overrideLoc || '').trim();
     nsim.overrideKey = String(nsim.overrideKey || '').trim();
     o.sim = nsim;
+    o.portrait = normalizeNpcPortrait(n.portrait);
     return o;
   });
   s.npcs.forEach(n => { if (!n.color) n.color = nextColor(s); });
   s.messages = (s.messages || []).map(m => {
     if (m.role === 'model' && !m.swipes) { m.swipes = [swipeOf(m)]; m.swipeIdx = 0; }
-    if (m.role === 'model' && m.swipes) m.swipes.forEach(sw => { if (!sw.simUpdates) sw.simUpdates = []; });
+    if (m.role === 'model' && m.swipes) m.swipes.forEach(sw => {
+      if (!sw.simUpdates) sw.simUpdates = [];
+      if (!sw.portraitUpdates) sw.portraitUpdates = [];
+    });
     return m;
   });
   delete s.cfg.sceneBy; delete s.cfg.sceneEvery; /* briefly had helper-written image prompts */
@@ -196,13 +218,15 @@ let state;
 try { state = migrate(JSON.parse(localStorage.getItem(STATE_STORE) || '{}')); } catch (e) { state = migrate({}); }
 let apiKey = '';
 try { apiKey = localStorage.getItem(KEY_STORE) || ''; } catch (e) {}
+let kitPass = '';
+try { kitPass = localStorage.getItem(KIT_PASS_STORE) || ''; } catch (e) {}
 
 function save() {
   try { localStorage.setItem(STATE_STORE, JSON.stringify(state)); }
   catch (e) { setStatus('Could not save — browser storage is blocked. Use Export.'); }
 }
 function setStatus(t) { byId('status').textContent = t; }
-function busy(b) { ['send', 'regen', 'imgGen', 'imgRewrite', 'compactNow', 'genNpc', 'simNext', 'simRunNight', 'simGenBtn'].forEach(id => { const el = byId(id); if (el) el.disabled = b; }); }
+function busy(b) { ['send', 'regen', 'imgGen', 'imgRewrite', 'compactNow', 'genNpc', 'simNext', 'simRunNight', 'simGenBtn', 'kitTestBtn', 'portraitRefresh'].forEach(id => { const el = byId(id); if (el) el.disabled = b; }); }
 function escText(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function esc(s) { return escText(s).split(QUOTE).join('&quot;'); }
 const ask = text => [{ role: 'user', parts: [{ text }] }];
