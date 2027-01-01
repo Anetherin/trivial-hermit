@@ -259,7 +259,7 @@ await guard('10 helper, vault, recall', async () => {
 
 await guard('11 wuthering-waves', async () => {
   const scIds = await page.evaluate(() => (window.TH_DATA?.scenarios || []).map(s => s.id));
-  check('11 TH_DATA.scenarios has all 11 scenarios', scIds.length === 11 && scIds.includes('wuthering-waves') && scIds.includes('pokemon') && scIds.includes('solstice-isle') && scIds.includes('aether-academy'), JSON.stringify(scIds));
+  check('11 TH_DATA.scenarios has all 12 scenarios', scIds.length === 12 && scIds.includes('wuthering-waves') && scIds.includes('pokemon') && scIds.includes('solstice-isle') && scIds.includes('aether-academy') && scIds.includes('danganronpa'), JSON.stringify(scIds));
   await page.click('#openSettings');
   await page.selectOption('#scenarioSelect', 'wuthering-waves');
   await page.click('#scenarioApply');
@@ -418,6 +418,13 @@ await guard('16 calendar-sim', async () => {
     sac.sim.enabled === true && sac.sim.maxDays === 30 && sac.sim.locations.length === 6 && sac.npcs.length === 6,
     `days=${sac.sim.maxDays} locs=${sac.sim.locations.length} npcs=${sac.npcs.length}`);
 
+  await page.selectOption('#scenarioSelect', 'danganronpa');
+  await page.click('#scenarioApply');
+  const sdr = await st();
+  check('16 danganronpa sets 30-day sim with 7 locations and 8 NPCs',
+    sdr.sim.enabled === true && sdr.sim.maxDays === 30 && sdr.sim.locations.length === 7 && sdr.npcs.length === 8,
+    `days=${sdr.sim.maxDays} locs=${sdr.sim.locations.length} npcs=${sdr.npcs.length}`);
+
   await page.selectOption('#scenarioSelect', 'solstice-isle');
   await page.click('#scenarioApply');
   await page.click('#closeSettings');
@@ -573,8 +580,8 @@ await guard('8 dist', async () => {
   await p2.click('#send');
   await p2.waitForSelector('.msg:has-text("Hello.")', { timeout: 10000 });
   const log = await p2.locator('#log').innerText();
-  const expectedSc = ['wuthering-waves', 'pokemon', 'fate', 'persona', 'zelda', 'fire-emblem', 'xenoblade', 'tales', 'naruto-after', 'solstice-isle', 'aether-academy'];
-  check('8 dist: loads all 11 scenarios, chat works, tags hidden, no errors', distSc.length === 11 && expectedSc.every(id => distSc.includes(id)) && !/Mara at the bar|appearance: tall/.test(log) && errors.length === n0, JSON.stringify(distSc));
+  const expectedSc = ['wuthering-waves', 'pokemon', 'fate', 'persona', 'zelda', 'fire-emblem', 'xenoblade', 'tales', 'naruto-after', 'solstice-isle', 'aether-academy', 'danganronpa'];
+  check('8 dist: loads all 12 scenarios, chat works, tags hidden, no errors', distSc.length === 12 && expectedSc.every(id => distSc.includes(id)) && !/Mara at the bar|appearance: tall/.test(log) && errors.length === n0, JSON.stringify(distSc));
 });
 
 if (errors.length) errors.forEach(e => console.log('  ' + e));
