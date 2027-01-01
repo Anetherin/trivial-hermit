@@ -132,4 +132,5 @@ function setScene(scene) {
   if (!scene) return;
   state.lastScene = expandScene(scene);
   byId('imgPrompt').value = state.lastScene;
+  if (typeof peekPrompt === 'function') peekPrompt();
 }

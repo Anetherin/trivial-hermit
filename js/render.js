@@ -206,6 +206,7 @@ function bindFields() {
   const kp = byId('kitPass');
   if (kp) kp.value = kitPass;
   byId('imgPrompt').value = state.lastScene || '';
+  if (typeof peekPrompt === 'function') peekPrompt();
 }
 
 function greet() {

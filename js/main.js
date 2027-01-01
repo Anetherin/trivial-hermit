@@ -20,10 +20,10 @@ byId('portraitBtn').onclick = () => {
   else wrap.hidden = true;
 };
 byId('portraitRefresh').onclick = e => { e.preventDefault(); e.stopPropagation(); refreshPortraits(true); };
-byId('imgBtn').onclick = () => { byId('imgBar').hidden = !byId('imgBar').hidden; };
+byId('imgBtn').onclick = () => { byId('sceneWrap').hidden = !byId('sceneWrap').hidden; if (!byId('sceneWrap').hidden) byId('sceneWrap').open = true; };
 byId('imgGen').onclick = () => drawImages(byId('imgPrompt').value);
 byId('imgRewrite').onclick = rewriteScenePrompt;
-byId('imgPrompt').oninput = () => { state.lastScene = byId('imgPrompt').value; save(); };
+byId('imgPrompt').oninput = () => { state.lastScene = byId('imgPrompt').value; peekPrompt(); save(); };
 byId('compactNow').onclick = async () => { busy(true); try { await compact(true); } catch (e) { setStatus('⚠ ' + e.message); } busy(false); };
 byId('genNpc').onclick = generateNpcs;
 byId('resetScene').onclick = () => { state.cfg.sceneRules = DEFAULT_SCENE_RULES; save(); bindFields(); };
@@ -44,7 +44,6 @@ byId('log').onclick = e => {
   if (ds.regen !== undefined) reply(true);
   if (ds.pic !== undefined) {
     setScene(state.messages[Number(ds.pic)].scene);
-    byId('imgBar').hidden = false;
     save(); drawImages(state.lastScene);
   }
   if (ds.edit !== undefined) {

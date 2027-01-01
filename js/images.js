@@ -42,3 +42,11 @@ async function rewriteScenePrompt() {
     busy(false);
   }
 }
+
+/* The collapsed prompt's summary line shows its start, so it can stay folded. */
+function peekPrompt() {
+  const el = byId('imgPromptPeek');
+  if (!el) return;
+  const t = String(byId('imgPrompt').value || '').trim();
+  el.textContent = t ? '· ' + (t.length > 70 ? t.slice(0, 70) + '…' : t) : '';
+}

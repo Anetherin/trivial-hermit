@@ -11,7 +11,11 @@ button:disabled{opacity:.5}
 button.mini{flex:0 0 auto;padding:4px 9px}
 input,textarea,select{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
 input[type=color]{flex:0 0 44px;width:44px;height:36px;padding:2px}
-#sceneWrap,#portraitWrap{margin:8px 0}
+#media{flex:0 1 auto;max-height:58vh;overflow-y:auto;margin:6px 0}
+#sceneWrap,#portraitWrap{margin:6px 0}
+#sceneWrap{border-top:1px solid var(--line);padding-top:6px}
+#imgPromptBox > summary{cursor:pointer;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#imgPromptBox textarea{margin-top:6px}
 #sceneWrap summary,#portraitWrap summary{cursor:pointer;font-size:12px;color:var(--muted)}
 #portraitWrap summary button{margin-left:6px;padding:1px 7px;font-size:11px}
 #portraits{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:8px;margin-top:6px}
@@ -28,7 +32,7 @@ input[type=color]{flex:0 0 44px;width:44px;height:36px;padding:2px}
 .portraitNpcBox > summary{cursor:pointer;color:var(--muted);font-size:12px}
 #scene{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:6px}
 .shot{border-radius:10px;overflow:hidden;max-height:45vh}
-#imgBar{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0}
+#imgBar{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;margin:8px 0 0}
 #imgBar textarea{background:var(--bg)}
 #log{flex:1;overflow-y:auto;padding:8px 0}
 .msg{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;white-space:pre-wrap}
@@ -122,21 +126,26 @@ label.inline input{width:auto}
     <button id="simToastOpen" class="mini">Board</button>
     <button id="simToastClose" class="mini">✕</button>
   </div>
-  <details id="portraitWrap" open hidden>
-    <summary>Portraits <span id="portraitStatus" class="hint"></span> <button id="portraitRefresh" class="mini" type="button">↻</button></summary>
-    <div id="portraits"></div>
-  </details>
-  <details id="sceneWrap" open hidden>
-    <summary>Scene images</summary>
-    <div id="scene"></div>
-  </details>
-  <div id="imgBar" hidden>
-    <textarea id="imgPrompt" rows="4" placeholder="Image prompt. Character looks are filled in from the dossiers; edit freely. The image style from Setup is appended."></textarea>
-    <div class="row" style="margin-top:6px">
-      <button class="primary" id="imgGen">Generate</button>
-      <button id="imgRewrite">✨ Rewrite from scene</button>
-      <label class="inline"><input type="checkbox" data-bind="cfg.autoImage"> auto every reply</label>
-    </div>
+  <div id="media">
+    <details id="portraitWrap" open hidden>
+      <summary>Portraits <span id="portraitStatus" class="hint"></span> <button id="portraitRefresh" class="mini" type="button">↻</button></summary>
+      <div id="portraits"></div>
+    </details>
+    <details id="sceneWrap" open hidden>
+      <summary>Generated images</summary>
+      <div id="scene"></div>
+      <div id="imgBar">
+        <details id="imgPromptBox">
+          <summary>Image prompt <span id="imgPromptPeek" class="hint"></span></summary>
+          <textarea id="imgPrompt" rows="4" placeholder="Image prompt. Character looks are filled in from the dossiers; edit freely. The image style from Setup is appended."></textarea>
+        </details>
+        <div class="row" style="margin-top:6px">
+          <button class="primary" id="imgGen">Generate</button>
+          <button id="imgRewrite">✨ Rewrite from scene</button>
+          <label class="inline"><input type="checkbox" data-bind="cfg.autoImage"> auto every reply</label>
+        </div>
+      </div>
+    </details>
   </div>
   <div id="log"></div>
   <div id="status"></div>
@@ -241,11 +250,11 @@ label.inline input{width:auto}
     <button id="resetScene" class="mini" style="margin-top:6px">Reset scene rules</button>
 
     <h2>Portraits (Layer Lines)</h2>
-    <div class="hint">Separate from scene images. Point at a Layer Lines <code>/kit/v1/</code> endpoint (or a Worker proxy like <code>hollowmere-sync</code>). Passphrase stays in this browser only.</div>
+    <div class="hint">Separate from scene images. The kit comes from Layer Lines through the Hollowmere Nights sync Worker, so it needs that Worker's cloud sync passphrase (the one set in the game's Cloud Sync). The passphrase stays in this browser only.</div>
     <label>Kit URL</label>
     <div class="row"><input data-bind="cfg.kitUrl" placeholder="https://your-worker/kit/v1/"><button id="kitTestBtn" class="mini" type="button">Connect</button></div>
-    <label>Passphrase (optional; stored only in this browser)</label>
-    <input id="kitPass" type="password" autocomplete="off" placeholder="Optional Bearer token or Header: value">
+    <label>Passphrase (Hollowmere Nights cloud sync; stored only in this browser)</label>
+    <input id="kitPass" type="password" autocomplete="off" placeholder="Cloud sync passphrase">
     <label class="inline" style="margin-top:6px"><input type="checkbox" data-bind="cfg.autoPortraits"> Refresh portraits automatically after each reply</label>
     <div id="kitStatus" class="hint" style="margin-top:4px"></div>
 
@@ -343,6 +352,7 @@ const API_BASE = 'https:' + '/' + '/generativelanguage.googleapis.com/v1beta/mod
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clone = x => JSON.parse(JSON.stringify(x));
 const KEY_STORE = 'tl_key', KIT_PASS_STORE = 'tl_kit_pass', STATE_STORE = 'tl_state';
+const KIT_DEFAULT_URL = 'https:' + '/' + '/hollowmere-sync.anetherin.workers.dev/kit/v1/';
 const FIELDS = ['appearance', 'personality', 'history', 'status'];
 const PORTRAIT_FACES = ['plain', 'smile', 'happy', 'flustered', 'annoyed', 'sad', 'surprised', 'blush', 'worried', 'stern', 'crying', 'tired', 'flirty', 'smug', 'kiss', 'breathless', 'climax'];
 const PORTRAIT_DRESS = ['dressed', 'under', 'nude'];
@@ -416,7 +426,7 @@ const defaults = () => ({
   sim: defaultSim(),
   messages: [], summary: '', summarizedUpTo: 0, vault: [],
   npcs: [], lastScene: '',
-  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, portraitTags: false, autoImage: false, autoPortraits: false, kitUrl: '', imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
+  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, portraitTags: false, autoImage: false, autoPortraits: true, kitUrl: KIT_DEFAULT_URL, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
     recall: true, recallK: 3, recallMin: 1 }
 });
 
@@ -455,6 +465,10 @@ function migrate(raw) {
   }
   s.narrator = Object.assign(defaults().narrator, s.narrator);
   s.cfg = Object.assign(defaults().cfg, s.cfg);
+  /* Portraits: the kit comes through hollowmere-sync (Layer Lines itself sits behind Cloudflare Access, so a page can't
+     fetch it directly). Saves from the first portrait build had a blank URL and auto refresh off. */
+  if (!String(s.cfg.kitUrl || '').trim() || /layer-lines\.anetherin\.workers\.dev/i.test(s.cfg.kitUrl)) s.cfg.kitUrl = KIT_DEFAULT_URL;
+  if (!s.cfg.portraitsV) { s.cfg.autoPortraits = true; s.cfg.portraitsV = 1; }
   /* penchant-lantern moved from GitHub Pages to Cloudflare Pages */
   if (/anetherin\.github\.io\/penchant-lantern/i.test(String(s.cfg.lanternUrl || ''))) s.cfg.lanternUrl = defaults().cfg.lanternUrl;
   if (raw && raw.v && raw.v < 5 && !String(s.systemTemplate).includes('{{lore}}') && String(s.systemTemplate).includes('{{scenario}}')) {
@@ -1950,6 +1964,7 @@ function setScene(scene) {
   if (!scene) return;
   state.lastScene = expandScene(scene);
   byId('imgPrompt').value = state.lastScene;
+  if (typeof peekPrompt === 'function') peekPrompt();
 }
 
 /* ---- js/images.js ---- */
@@ -1998,6 +2013,14 @@ async function rewriteScenePrompt() {
   }
 }
 
+/* The collapsed prompt's summary line shows its start, so it can stay folded. */
+function peekPrompt() {
+  const el = byId('imgPromptPeek');
+  if (!el) return;
+  const t = String(byId('imgPrompt').value || '').trim();
+  el.textContent = t ? '· ' + (t.length > 70 ? t.slice(0, 70) + '…' : t) : '';
+}
+
 /* ---- js/portraits.js ---- */
 /* ---------- Layer Lines portraits (separate from scene images) ----------
    Loads the shared 2D portrait kit from a configured Layer Lines /kit/v1/ endpoint
@@ -2034,6 +2057,19 @@ function kitHeaders() {
     return h;
   }
   return { Authorization: 'Bearer ' + p };
+}
+
+/* A kit error in words Sam can act on. */
+function kitErrorText(e) {
+  const m = String((e && e.message) || e || '');
+  if (/\b401\b|\b403\b/.test(m)) return 'Wrong or missing passphrase (the Hollowmere Nights cloud sync one goes in Setup → Portraits).';
+  if (/failed to fetch|load failed|networkerror|importing a module|dynamically imported/i.test(m)) return 'Could not reach the kit. Check the Kit URL (Layer Lines itself sits behind Cloudflare Access, so go through hollowmere-sync).';
+  return m || 'Could not load the kit';
+}
+
+/* hollowmere-sync answers nothing without its passphrase, so don't try without one. */
+function kitNeedsPass() {
+  return /hollowmere-sync/i.test(kitBaseUrl()) && !String(kitPass || '').trim();
 }
 
 async function importKitModule(url, headers) {
@@ -2199,6 +2235,7 @@ async function connectPortraitKit() {
     setPortraitStatus('Enter a Layer Lines kit URL first (e.g. https:' + '/' + '/your-worker/kit/v1/).');
     return;
   }
+  if (kitNeedsPass()) { setPortraitStatus('Enter the Hollowmere Nights cloud sync passphrase first.'); return; }
   setPortraitStatus('Connecting…');
   try {
     const pk = await ensurePortraitKit(true);
@@ -2206,7 +2243,7 @@ async function connectPortraitKit() {
     setPortraitStatus(`Connected: ${pk.layers} layers, ${lookCount} looks.`);
     if (typeof refreshPortraits === 'function') await refreshPortraits(true);
   } catch (e) {
-    setPortraitStatus('⚠ ' + (e.message || 'Could not load kit'));
+    setPortraitStatus('⚠ ' + kitErrorText(e));
   }
 }
 
@@ -2224,12 +2261,14 @@ async function refreshPortraits(openPanel = false) {
   }
   const base = kitBaseUrl();
   let pk = null;
-  if (base) {
+  if (base && kitNeedsPass()) {
+    setPortraitStatus('Add the Hollowmere Nights cloud sync passphrase in Setup → Portraits to draw them');
+  } else if (base) {
     try {
       pk = await ensurePortraitKit(false);
     } catch (e) {
       if (gen !== portraitGen) return;
-      setPortraitStatus('⚠ Kit unreachable: ' + (e.message || 'error'));
+      setPortraitStatus('⚠ ' + kitErrorText(e));
     }
   } else {
     setPortraitStatus('No kit URL set in Setup → Portraits');
@@ -2592,6 +2631,7 @@ function bindFields() {
   const kp = byId('kitPass');
   if (kp) kp.value = kitPass;
   byId('imgPrompt').value = state.lastScene || '';
+  if (typeof peekPrompt === 'function') peekPrompt();
 }
 
 function greet() {
@@ -3144,10 +3184,10 @@ byId('portraitBtn').onclick = () => {
   else wrap.hidden = true;
 };
 byId('portraitRefresh').onclick = e => { e.preventDefault(); e.stopPropagation(); refreshPortraits(true); };
-byId('imgBtn').onclick = () => { byId('imgBar').hidden = !byId('imgBar').hidden; };
+byId('imgBtn').onclick = () => { byId('sceneWrap').hidden = !byId('sceneWrap').hidden; if (!byId('sceneWrap').hidden) byId('sceneWrap').open = true; };
 byId('imgGen').onclick = () => drawImages(byId('imgPrompt').value);
 byId('imgRewrite').onclick = rewriteScenePrompt;
-byId('imgPrompt').oninput = () => { state.lastScene = byId('imgPrompt').value; save(); };
+byId('imgPrompt').oninput = () => { state.lastScene = byId('imgPrompt').value; peekPrompt(); save(); };
 byId('compactNow').onclick = async () => { busy(true); try { await compact(true); } catch (e) { setStatus('⚠ ' + e.message); } busy(false); };
 byId('genNpc').onclick = generateNpcs;
 byId('resetScene').onclick = () => { state.cfg.sceneRules = DEFAULT_SCENE_RULES; save(); bindFields(); };
@@ -3168,7 +3208,6 @@ byId('log').onclick = e => {
   if (ds.regen !== undefined) reply(true);
   if (ds.pic !== undefined) {
     setScene(state.messages[Number(ds.pic)].scene);
-    byId('imgBar').hidden = false;
     save(); drawImages(state.lastScene);
   }
   if (ds.edit !== undefined) {
