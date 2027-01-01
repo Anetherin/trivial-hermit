@@ -4,6 +4,7 @@ const API_BASE = 'https:' + '/' + '/generativelanguage.googleapis.com/v1beta/mod
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clone = x => JSON.parse(JSON.stringify(x));
 const KEY_STORE = 'tl_key', KIT_PASS_STORE = 'tl_kit_pass', STATE_STORE = 'tl_state';
+const KIT_DEFAULT_URL = 'https:' + '/' + '/hollowmere-sync.anetherin.workers.dev/kit/v1/';
 const FIELDS = ['appearance', 'personality', 'history', 'status'];
 const PORTRAIT_FACES = ['plain', 'smile', 'happy', 'flustered', 'annoyed', 'sad', 'surprised', 'blush', 'worried', 'stern', 'crying', 'tired', 'flirty', 'smug', 'kiss', 'breathless', 'climax'];
 const PORTRAIT_DRESS = ['dressed', 'under', 'nude'];
@@ -77,7 +78,7 @@ const defaults = () => ({
   sim: defaultSim(),
   messages: [], summary: '', summarizedUpTo: 0, vault: [],
   npcs: [], lastScene: '',
-  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, portraitTags: false, autoImage: false, autoPortraits: false, kitUrl: '', imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
+  cfg: { keepRecent: 16, compactAt: 36, sayTags: true, npcTags: true, sceneTags: true, portraitTags: false, autoImage: false, autoPortraits: true, kitUrl: KIT_DEFAULT_URL, imgRes: '768x512', imgCount: '2', sceneRules: DEFAULT_SCENE_RULES, lanternUrl: 'https:' + '/' + '/penchant-lantern.pages.dev/', lanternResidents: false,
     recall: true, recallK: 3, recallMin: 1 }
 });
 
@@ -116,6 +117,10 @@ function migrate(raw) {
   }
   s.narrator = Object.assign(defaults().narrator, s.narrator);
   s.cfg = Object.assign(defaults().cfg, s.cfg);
+  /* Portraits: the kit comes through hollowmere-sync (Layer Lines itself sits behind Cloudflare Access, so a page can't
+     fetch it directly). Saves from the first portrait build had a blank URL and auto refresh off. */
+  if (!String(s.cfg.kitUrl || '').trim() || /layer-lines\.anetherin\.workers\.dev/i.test(s.cfg.kitUrl)) s.cfg.kitUrl = KIT_DEFAULT_URL;
+  if (!s.cfg.portraitsV) { s.cfg.autoPortraits = true; s.cfg.portraitsV = 1; }
   /* penchant-lantern moved from GitHub Pages to Cloudflare Pages */
   if (/anetherin\.github\.io\/penchant-lantern/i.test(String(s.cfg.lanternUrl || ''))) s.cfg.lanternUrl = defaults().cfg.lanternUrl;
   if (raw && raw.v && raw.v < 5 && !String(s.systemTemplate).includes('{{lore}}') && String(s.systemTemplate).includes('{{scenario}}')) {

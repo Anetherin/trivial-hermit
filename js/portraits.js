@@ -35,6 +35,19 @@ function kitHeaders() {
   return { Authorization: 'Bearer ' + p };
 }
 
+/* A kit error in words Sam can act on. */
+function kitErrorText(e) {
+  const m = String((e && e.message) || e || '');
+  if (/\b401\b|\b403\b/.test(m)) return 'Wrong or missing passphrase (the Hollowmere Nights cloud sync one goes in Setup → Portraits).';
+  if (/failed to fetch|load failed|networkerror|importing a module|dynamically imported/i.test(m)) return 'Could not reach the kit. Check the Kit URL (Layer Lines itself sits behind Cloudflare Access, so go through hollowmere-sync).';
+  return m || 'Could not load the kit';
+}
+
+/* hollowmere-sync answers nothing without its passphrase, so don't try without one. */
+function kitNeedsPass() {
+  return /hollowmere-sync/i.test(kitBaseUrl()) && !String(kitPass || '').trim();
+}
+
 async function importKitModule(url, headers) {
   if (!headers) return import(url);
   const r = await fetch(url, { headers });
@@ -198,6 +211,7 @@ async function connectPortraitKit() {
     setPortraitStatus('Enter a Layer Lines kit URL first (e.g. https:' + '/' + '/your-worker/kit/v1/).');
     return;
   }
+  if (kitNeedsPass()) { setPortraitStatus('Enter the Hollowmere Nights cloud sync passphrase first.'); return; }
   setPortraitStatus('Connecting…');
   try {
     const pk = await ensurePortraitKit(true);
@@ -205,7 +219,7 @@ async function connectPortraitKit() {
     setPortraitStatus(`Connected: ${pk.layers} layers, ${lookCount} looks.`);
     if (typeof refreshPortraits === 'function') await refreshPortraits(true);
   } catch (e) {
-    setPortraitStatus('⚠ ' + (e.message || 'Could not load kit'));
+    setPortraitStatus('⚠ ' + kitErrorText(e));
   }
 }
 
@@ -223,12 +237,14 @@ async function refreshPortraits(openPanel = false) {
   }
   const base = kitBaseUrl();
   let pk = null;
-  if (base) {
+  if (base && kitNeedsPass()) {
+    setPortraitStatus('Add the Hollowmere Nights cloud sync passphrase in Setup → Portraits to draw them');
+  } else if (base) {
     try {
       pk = await ensurePortraitKit(false);
     } catch (e) {
       if (gen !== portraitGen) return;
-      setPortraitStatus('⚠ Kit unreachable: ' + (e.message || 'error'));
+      setPortraitStatus('⚠ ' + kitErrorText(e));
     }
   } else {
     setPortraitStatus('No kit URL set in Setup → Portraits');
